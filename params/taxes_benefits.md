@@ -71,7 +71,7 @@ Five brackets, thresholds indexed annually 🔄. The lowest rate was cut from 15
 | 29% | $177,882 – $253,414 | $181,440 – $258,482 |
 | 33% | over $253,414 | over $258,482 |
 
-The statutory 4th-bracket rate is 29%. Because the enhanced basic personal amount (below) is phased out across exactly that bracket, the *effective* marginal rate there is ≈ 29.3%. Model the phase-down explicitly rather than hard-coding 29.3%.
+The statutory 4th-bracket rate is 29%. Because the enhanced basic personal amount (below) is phased out across exactly that bracket, the *effective* marginal rate there is ≈ 29.3%. The engine does not model the phase-down (L12); if it ever does, model it explicitly rather than hard-coding 29.3%.
 
 ### 2.2 Basic personal amount (BPA)
 
@@ -92,7 +92,7 @@ Everyone gets a credit on the BPA. Since 2020 the BPA has two pieces: a **base a
 | **CPP/QPP and EI contributions** | Credit on the base contributions; the *enhanced* CPP portion (first and second additional contributions) is a **deduction** instead. | actual amounts |
 | **Disability amount** | Requires an approved T2201. | $10,341 |
 | **Medical expenses** | Expenses above the lesser of 3% of net income or a dollar threshold. | threshold $2,890 |
-| **Charitable donations** | Two-tier: lowest rate on the first $200, then 29% (33% to the extent of income taxed at 33%). *Budget 2025 kept the first-tier rate at 15% through 2030.* | 15%/29%/33% |
+| **Charitable donations** | Two-tier: lowest rate on the first $200, then 29% (33% to the extent of income taxed at 33%). *A Top-Up Tax Credit keeps 15% for 2025 to 2030 on credit amounts above the first bracket threshold; it does not set the first-tier donation rate.* | 14%/29%/33% |
 
 ### 2.4 Alternative Minimum Tax (AMT)
 
@@ -128,7 +128,7 @@ Every province and territory levies its own income tax on the **same taxable inc
 3. Its own **dividend tax credit rates** (§4.2) — the federal gross-up is common, the provincial credit is not.
 4. Frequently a **low-income tax reduction** that wipes out provincial tax below some income (BC, ON, NB, NS, PEI, NL, MB, SK all have one in some form) — relevant for low-income retirees and for students receiving RESP payments.
 
-The engine should treat a jurisdiction as: `brackets[]`, `bpa`, `credit_rate`, `age_amount + threshold`, `pension_amount`, `dividend_credit_rates`, `indexation_factor`, plus a small set of *jurisdiction-specific hooks* for the exceptions below. An unrecognised province code should fail loudly (or fall back to Ontario with a warning) — never silently to zero provincial tax.
+The engine should treat a jurisdiction as: `brackets[]`, `bpa`, `credit_rate`, `age_amount + threshold`, `pension_amount`, `dividend_credit_rates`, `indexation_factor`, plus a small set of *jurisdiction-specific hooks* for the exceptions below. An unrecognised province code stops the run (L1) — never a fallback to another province, and never zero provincial tax.
 
 **2026 indexation factors 🔄** (from CRA T4032 tables / KPMG): federal 2.0%; Ontario 1.9%; Quebec 2.05%; Alberta 2.0% (capped); BC 2.2%; SK, NB, YT, NT, NU 2.0%; **Manitoba 0% (paused)**; NS, PEI, NL follow their own CPI. **No province changed a top rate for 2026.**
 
@@ -144,7 +144,7 @@ The engine should treat a jurisdiction as: `brackets[]`, `bpa`, `credit_rate`, `
 | New Brunswick | 52.50% | $258,482 |
 | Prince Edward Island | 51.75% | $258,482 |
 | Manitoba | 50.40% | $258,482 |
-| Alberta | 48.00% | ≈ $363k (AB top bracket) |
+| Alberta | 48.00% | ≈ $370k (AB top bracket) |
 | Yukon | 48.00% | $500,000 (YT top bracket) |
 | Saskatchewan | 47.50% | $258,482 |
 | Northwest Territories | 47.05% | $258,482 |
@@ -192,7 +192,7 @@ Use these as **test assertions** (one per jurisdiction) rather than as inputs �
 
 ### 3.4 Parameters — provincial
 
-Per jurisdiction (13 YAML blocks): bracket thresholds and rates 🔄; BPA 🔄; lowest-rate credit factor; age amount and threshold 🔄; pension amount; dividend tax credit rates (eligible / non-eligible) 🔄; indexation factor 🔄; low-income reduction parameters 🔄; **hooks:** Ontario surtax triggers 🔄 and health-premium schedule 📌; Quebec abatement 📌, HSF thresholds 🔄, RAMQ premium max 🔄, senior-credit pool and reduction threshold 🔄; Manitoba BPA phase-out range 📌.
+Per jurisdiction (one YAML file each; only `ab.yaml` exists today, L1): bracket thresholds and rates 🔄; BPA 🔄; lowest-rate credit factor; age amount and threshold 🔄; pension amount; dividend tax credit rates (eligible / non-eligible) 🔄; indexation factor 🔄; low-income reduction parameters 🔄; **hooks:** Ontario surtax triggers 🔄 and health-premium schedule 📌; Quebec abatement 📌, HSF thresholds 🔄, RAMQ premium max 🔄, senior-credit pool and reduction threshold 🔄; Manitoba BPA phase-out range 📌.
 
 **Sources:** CRA, *T4032 Payroll Deductions Tables* (one per province; the January edition states the year's brackets, BPA and indexation factor); CRA, *Form 428* for each province (e.g. ON428, AB428) and the *Provincial and territorial tax and credits for individuals* page; Ontario Ministry of Finance, *Personal Income Tax* page (surtax and health premium); Revenu Québec, *Income tax rates* and *Contribution to the health services fund*; Ministère des Finances du Québec, *Parameters of the Personal Income Tax System* (published each November/December); Régie de l'assurance maladie du Québec, *Premium amounts*; KPMG *Canadian Personal Tax Tables* and TaxTips.ca as convenient secondary cross-checks.
 
@@ -261,7 +261,7 @@ These accounts are one family: money goes in pre-tax (or is transferred from a p
 | Non-resident | 25% flat (treaty may reduce) | — |
 
 Two exceptions let money out *without* immediate tax, as loans to yourself:
-- **Home Buyers' Plan (HBP)**: up to **📌 $60,000** per person (raised from $35,000 in April 2024) for a first home; repaid over **15 years** starting the *second* year after withdrawal (withdrawals made 2022–2025 got a temporary five-year deferral of the first repayment). Missed repayments are added to income.
+- **Home Buyers' Plan (HBP)**: up to **📌 $60,000** per person (raised from $35,000 in April 2024) for a first home; repaid over **15 years** starting the *second* year after withdrawal (a first withdrawal made from 2022 to 2028 starts its repayment period in the fifth year after it). Missed repayments are added to income.
 - **Lifelong Learning Plan (LLP)**: up to **📌 $10,000/year, $20,000 total** for full-time education of the annuitant or spouse; repaid over 10 years.
 
 **Spousal RRSP.** The *contributor* uses their own room and takes the deduction, but the plan belongs to the *annuitant* spouse, who is taxed on withdrawals. This shifts future income to the lower-income spouse. **Attribution rule 📌:** if the annuitant withdraws in the calendar year of a contribution **or the two following years**, the withdrawal is taxed to the contributor to the extent of contributions made in that window. After age 65 pension income splitting (§12.1) makes spousal RRSPs less necessary, but they remain the only way to split RRIF income *before* 65.
@@ -292,15 +292,15 @@ A RRIF is the same tax shelter with **mandatory minimum withdrawals** and no new
 | 79 | 6.58 | 88 | 10.21 | | |
 
 - **Younger-spouse election:** at RRIF setup the annuitant may irrevocably elect to use the *spouse's* age, permanently lowering minimums.
-- Governments have twice cut the minimum by 25% for one year in market crises (2008, 2020). A similar one-year cut was promised in April 2025 but **was not included in Budget 2025 and has not been legislated** — do not apply one for 2025 or 2026. Keep a `rrif_min_reduction_factor` hook (default 1.0) for the next time it happens.
+- Governments have twice cut the minimum by 25% for one year in market crises (2008, 2020). A similar one-year cut was promised in April 2025 but **was not included in Budget 2025 and has not been legislated** — do not apply one for 2025 or 2026. The engine has no such reduction (L26); if one is legislated it becomes a key in `rrif.yaml`, entered by hand, with no default.
 
 **Withholding.** The **minimum is paid with no withholding**; amounts above the minimum are withheld at the RRSP lump-sum rates above (applied to the excess only). Everything is taxable regardless.
 
-**Why it matters for planning.** Minimums are the mechanism that forces RRSP money into income in the 70s and 80s, when it stacks on CPP and OAS and can trigger the OAS recovery tax (§10.2). This is the whole rationale for the "RRSP meltdown" — drawing RRSP/RRIF money deliberately in low-income years (early retirement, before CPP/OAS start) to fill low brackets, and parking the after-tax surplus in a TFSA. The engine's decumulation optimiser is largely about this trade-off.
+**Why it matters for planning.** Minimums are the mechanism that forces RRSP money into income in the 70s and 80s, when it stacks on CPP and OAS and can trigger the OAS recovery tax (§10.2). This is the whole rationale for the "RRSP meltdown" — drawing RRSP/RRIF money deliberately in low-income years (early retirement, before CPP/OAS start) to fill low brackets, and parking the after-tax surplus in a TFSA. The engine's decumulation optimizer is largely about this trade-off.
 
 ### 5.3 LIRA and LIF (locked-in accounts)
 
-**Origin.** When you leave an employer with a registered pension plan before retirement, the *commuted value* of your pension is transferred to a **LIRA** (Locked-in Retirement Account; a "locked-in RRSP" under federal rules). Pension law — not tax law — governs it, and the applicable law is that of the **pension's jurisdiction** (federal/OSFI for federally regulated employers such as banks, telecoms, airlines, federal public service; otherwise the province where the member worked), *not* where the person lives now. The engine therefore needs a `locked_in_jurisdiction` field distinct from the residence province.
+**Origin.** When you leave an employer with a registered pension plan before retirement, the *commuted value* of your pension is transferred to a **LIRA** (Locked-in Retirement Account; a "locked-in RRSP" under federal rules). Pension law — not tax law — governs it, and the applicable law is that of the **pension's jurisdiction** (federal/OSFI for federally regulated employers such as banks, telecoms, airlines, federal public service; otherwise the province where the member worked), *not* where the person lives now. The engine therefore carries a `jurisdiction` on each LIRA and LIF, distinct from the residence province (L3, L47).
 
 **Rules in common with the RRSP/RRIF:** same tax treatment; must be converted to a **LIF** (or annuity) by December 31 of the year the holder turns 71; LIF minimum withdrawal = the RRIF minimum; LIF income qualifies for pension splitting at 65.
 
@@ -320,7 +320,7 @@ A RRIF is the same tax shelter with **mandatory minimum withdrawals** and no new
 - **Defined benefit (DB):** the plan promises a formula pension (e.g. 2% × years × best-5 average). Each year the **pension adjustment** PA = 9 × benefit accrued − $600 is reported on the T4 and **reduces next year's RRSP room** almost to nothing for a 2% plan. Many DB plans pay a **bridge benefit** from retirement to 65 that stops when CPP is assumed to start; integrated plans also reduce the lifetime pension at 65. Indexation varies (full CPI, partial, or none) and is a key input. On leaving before retirement the member may take the **commuted value**: the portion within the *maximum transfer value* (ITR 8517) goes to a LIRA tax-free, the excess is **taxable cash** in the year received (a common surprise).
 - **Defined contribution (DC):** PA = total employer + employee contributions; the balance behaves like a locked-in RRSP and becomes a LIF (or, in some jurisdictions, stays in the plan paying "variable benefits").
 - **Group RRSPs / DPSPs / PRPPs:** not locked in (RRSP) or partly locked (DPSP vesting), room consumed via contributions/PA.
-- The annual **money purchase (MP) limit** 🔄 ($33,810 for 2025, ≈ $34,860 for 2026) caps DC contributions and sets the next year's RRSP dollar limit; the **DB limit** 🔄 (1/9 of the MP limit per year of service) caps DB accrual.
+- The annual **money purchase (MP) limit** 🔄 ($33,810 for 2025, $35,390 for 2026) caps DC contributions and sets the next year's RRSP dollar limit; the **DB limit** 🔄 (1/9 of the MP limit per year of service) caps DB accrual.
 
 ### 5.6 Parameters — RRSP family
 
@@ -328,14 +328,14 @@ A RRIF is the same tax shelter with **mandatory minimum withdrawals** and no new
 |---|---|---|---|
 | RRSP earned-income percentage | 18% | 📌 | ITA s.146(1) |
 | RRSP dollar limit | $32,490 (2025) / $33,810 (2026) | 🔄 | CRA — *MP, DB, RRSP, DPSP, ALDA, TFSA limits and the YMPE* |
-| Money-purchase limit | $33,810 (2025) / ≈ $34,860 (2026) | 🔄 | same page |
+| Money-purchase limit | $33,810 (2025) / $35,390 (2026) | 🔄 | same page |
 | Over-contribution cushion; penalty | $2,000; 1%/month | 📌 | CRA — *Excess contributions* |
 | Maturity age | 71 | 📌 | ITA s.146(2)(b.4) |
 | Withholding tiers | 10/20/30 % (5/10/15 + 14% QC); 25% non-resident | 📌 (Quebec rate 🔄) | CRA — *Tax rates on withdrawals*; Revenu Québec — *Source deductions on RRSP/RRIF withdrawals* |
 | HBP / LLP limits | $60,000 / $10,000 & $20,000 | 📌 | CRA — *Home Buyers' Plan*; *Lifelong Learning Plan* |
 | Spousal attribution window | year + 2 following | 📌 | ITA s.146(8.3) |
 | RRIF factors | table above; 1/(90−age) under 71 | 📌 | CRA — *Chart – Prescribed factors* (ITR 7308) |
-| RRIF one-year reduction factor | 1.0 (none in force) | 📌 hook | Finance Canada announcements |
+| RRIF one-year reduction factor | none in force; not a key today (L26) | 📌 | Finance Canada announcements |
 | LIF maximum factors | per jurisdiction, per year | 🔄 | OSFI — *Life Income Fund (LIF) maximum withdrawal factors*; FSRA (Ontario) — *LIF maximum annual income payment*; Retraite Québec — *Life income fund (LIF)*; other provincial pension regulators |
 | Unlocking thresholds (% of YMPE) | per jurisdiction | 📌 | same regulators |
 | PA formula constants | 9×, −$600 | 📌 | CRA — *Pension Adjustment Guide (T4084)* |
@@ -480,7 +480,7 @@ The base contribution earns a *credit*; the enhanced (first and second additiona
 - **Base CPP** (pre-2019 design) replaces **25%** of average lifetime pensionable earnings, where each year's earnings are capped at that year's YMPE, expressed as a fraction of YMPE, and the pension is scaled by the average YMPE of the last five years. **Dropouts:** the lowest **17%** of months (up to ~8 years) are dropped (general dropout); months while a child was under 7 with low earnings (child-rearing provision), months on CPP disability, and months after 65 with low earnings may also be dropped. Roughly 39 years at or above the YMPE are needed for the maximum.
 - **Enhanced CPP** (phased in 2019–2025) adds a second layer that will eventually raise replacement to **33.33%** of earnings up to the YAMPE. It only counts contributions made since 2019, so its effect on someone retiring in 2026 is small (a few percent) and grows for younger cohorts; full maturity is ~2065. A cohort-aware engine should model the enhancement as a separate accrual on post-2018 earnings.
 - **Start age adjustment 📌:** pension may start any month from **60 to 70** (QPP: **60 to 72**). Before 65: **−0.6% per month** (−36% at 60); after 65: **+0.7% per month** (+42% at 70; QPP +58.8% at 72). QPP's early reduction is graduated **0.5%–0.6%/month**, reaching 0.6% only for a maximum-pension claimant. There is no benefit to delaying past 70 (72 QPP). Deferral is applied *after* indexing, so the deferred amount is also inflation-protected.
-- **2026 maxima 🔄** (new pensions starting January 2026): **$1,507.65/month at 65** (2025: $1,433.00); $964.90 at 60; $2,140.86 at 70 (QPP $2,394.15 at 72). The **average** new age-65 pension in January 2026 was **$925.35** (≈ 61% of max) — the engine should default to a user-supplied Statement of Contributions estimate, then the average, never the maximum.
+- **2026 maxima 🔄** (new pensions starting January 2026): **$1,507.65/month at 65** (2025: $1,433.00); $964.90 at 60; $2,140.86 at 70 (QPP $2,394.15 at 72). The **average** new age-65 pension in July 2026 was **$858.34** (≈ 57% of max) — the engine takes the fraction of the maximum a scenario states, or the amount already in pay (L18); it has no default.
 - **Indexation 🔄:** benefits in pay rise every January by the 12-month average CPI change (**+2.0%** for 2026; +2.6% for 2025). Note the enhancement makes the *maximum for new beneficiaries* creep up month by month; canada.ca publishes the January figure.
 - **Post-Retirement Benefit (PRB):** contributions made while already receiving CPP (ages 60–70) buy a small additional pension each following January (max 2026 🔄 $54.69/month per year of max contributions). QPP calls this the retirement pension supplement.
 
@@ -497,7 +497,7 @@ The base contribution earns a *credit*; the enhanced (first and second additiona
 | YMPE / YAMPE / YBE | $74,600 / $85,000 / $3,500 | 🔄 (announced ~Nov 1) / 📌 | CRA — *CPP contribution rates, maximums and exemptions*; Retraite Québec — *Québec Pension Plan figures* |
 | Contribution rates (base+1st, 2nd) | 5.95% / 4% (QPP 6.3% / 4%) | 📌 (QPP 2026 temporary cut 🔄) | same |
 | Max retirement pension at 65 (new) | $1,507.65 | 🔄 (January) | Service Canada — *CPP retirement pension: How much you could receive*; ESDC *quarterly benefit amounts and related figures* (rate card) |
-| Average new pension at 65 | $925.35 | 🔄 (monthly) | same |
+| Average new pension at 65 | $858.34 | 🔄 (monthly) | same |
 | Annual indexation of benefits in pay | 2.0% | 🔄 | ESDC rate card |
 | Early/late adjustment factors | −0.6% / +0.7% per month; 60–70 (QPP 0.5–0.6% / +0.7%; 60–72) | 📌 | Service Canada — *When to start your retirement pension*; Retraite Québec — *Calculation of your retirement pension* |
 | Replacement rates | 25% base / 33.33% enhanced | 📌 | Service Canada — *CPP enhancement* |
@@ -532,7 +532,7 @@ The single most important income threshold in Canadian retirement planning.
 |---|---|---|---|---|
 | 2024 | $90,997 | $148,451 | $154,196 | Jul 2025 – Jun 2026 |
 | **2025** | **$93,454** | **$152,062** | **$157,923** | **Jul 2026 – Jun 2027 (current)** |
-| 2026 | $95,323 | ≈ $155,109 | ≈ $161,088 | Jul 2027 – Jun 2028 (estimates until Oct 2026) |
+| 2026 | $95,323 | $155,320 | $161,320 | Jul 2027 – Jun 2028 |
 
 The full-clawback ceiling is simply threshold + (annual OAS ÷ 0.15), so **compute it** from the threshold and the OAS rate in force rather than storing it. Deferring OAS to 70 both raises the pension 36% and (because the ceiling scales with the pension) raises the income at which it is fully lost.
 
@@ -595,7 +595,7 @@ These are outside the retirement core but drive the *effective* marginal tax rat
 ## 12. How the pieces interact: splitting, sequencing, effective marginal rates
 
 ### 12.1 Pension income splitting (federal Form T1032)
-A couple may jointly elect each year to move **up to 50%** of one spouse's *eligible pension income* (§5.4 — RRIF/LIF only from 65, RPP annuity at any age) onto the other spouse's return. No money moves; the transferee also gets a proportional share of the tax withheld and can claim their own **$2,000 pension credit** on the split amount. The election is re-optimised every year (the optimal percentage is rarely exactly 50%) and interacts with the age amount, the OAS recovery tax and the spousal credit of *both* returns — the engine should solve for the split that minimises **combined** household tax plus clawbacks. Both spouses must be Canadian residents at December 31. Quebec allows the provincial split only when the transferor is 65+ (§3.3).
+A couple may jointly elect each year to move **up to 50%** of one spouse's *eligible pension income* (§5.4 — RRIF/LIF only from 65, RPP annuity at any age) onto the other spouse's return. No money moves; the transferee also gets a proportional share of the tax withheld and can claim their own **$2,000 pension credit** on the split amount. The election is re-optimized every year (the optimal percentage is rarely exactly 50%) and interacts with the age amount, the OAS recovery tax and the spousal credit of *both* returns — the engine should solve for the split that minimises **combined** household tax plus clawbacks. Both spouses must be Canadian residents at December 31. Quebec allows the provincial split only when the transferor is 65+ (§3.3).
 
 ### 12.2 Other legitimate income-shifting tools
 - **Spousal RRSP** (§5.1) — the only way to shift RRIF income before 65.
@@ -631,7 +631,7 @@ A two-person household simulation needs a first-death and second-death treatment
 - **TFSA.** A spouse named **successor holder** simply becomes the holder (room and tax-free status preserved). A **beneficiary** receives the date-of-death value tax-free; growth between death and distribution is taxable to them. Naming a successor holder is strictly better for a spouse.
 - **RESP.** Belongs to the subscriber, not the child; it should be dealt with in the will or joint-subscribed, otherwise it forms part of the estate.
 - **Pensions and annuities.** DB survivor pensions are typically 60% (jointly-elected; a reduction applies to the original pension); CPP survivor rules in §9.3; OAS/GIS simply stop, and the survivor is reassessed as single for GIS (often *higher* GIS).
-- **Probate (estate administration tax) 🔄 — provincial and highly variable:** Ontario 1.5% of estate value above $50,000; BC ≈ 1.4% above $50,000; Alberta a flat fee capped at $525; Quebec none for notarial wills. Assets passing by beneficiary designation (RRSP, RRIF, TFSA, insurance) or joint ownership bypass probate. Second-order for a tax engine but material for an estate-value output.
+- **Probate (estate administration tax) 🔄 — provincial and highly variable:** Ontario 1.5% of estate value above $50,000; BC ≈ 1.4% above $50,000; Alberta a fee stepped by the estate's net value, $35 to $525; Quebec none for notarial wills. Assets passing by beneficiary designation (RRSP, RRIF, TFSA, insurance) or joint ownership bypass probate. Second-order for a tax engine but material for an estate-value output.
 - **Final-year credits.** The deceased still gets full personal credits for the year; medical expenses for the last 24 months and charitable gifts (up to 100% of income) can be claimed on the terminal return or by the estate (graduated-rate estate rules).
 
 **Sources:** CRA, *Guide T4011 Preparing Returns for Deceased Persons*; CRA, *Death of an RRSP annuitant* and *Death of a RRIF annuitant*; CRA, *Death of a TFSA holder*; Ontario Ministry of Finance, *Estate Administration Tax*; provincial probate-fee schedules.
@@ -642,19 +642,19 @@ A two-person household simulation needs a first-death and second-death treatment
 
 | When | What is published | Feeds which YAML | Source document |
 |---|---|---|---|
-| **Late Sept / late Dec / late Mar / late Jun** | Next quarter's OAS, GIS, Allowance maxima and GIS cutoffs | `oas`, `gis` | Service Canada — *Old Age Security payment amounts*; ESDC quarterly rate card |
-| **~Nov 1** | YMPE, YAMPE, CPP/QPP contribution rates and maxima for next year | `cpp`, `qpp` | CRA — *CPP contribution rates, maximums and exemptions*; Retraite Québec — *QPP figures* |
-| **Mid/late Nov** | Federal indexation factor; brackets; BPA; age amount; all indexed credits; TFSA limit; RRSP/MP/DB limits; OAS recovery threshold for the coming income year | `federal_tax`, `tfsa`, `rrsp`, `oas` | CRA — *Indexation adjustment for personal income tax and benefit amounts*; CRA — *MP, DB, RRSP, DPSP, ALDA, TFSA limits and the YMPE* |
-| **Nov–Dec** | Quebec indexation factor, brackets, credits, HSF thresholds, RAMQ premium | `quebec_tax` | Ministère des Finances du Québec — *Parameters of the Personal Income Tax System*; Revenu Québec |
-| **Dec–Jan** | Provincial T4032 payroll tables (each province's brackets, BPA, factor); Ontario surtax triggers | `provincial_tax/*` | CRA — *T4032 Payroll Deductions Tables* (January edition) |
-| **Late Dec / Jan** | CPP/QPP annual benefit indexation; new-year maximum and average pensions; survivor/disability maxima | `cpp`, `qpp` | canada.ca — *CPP pensions and benefits monthly amounts*; Retraite Québec |
-| **Jan** | LIF maximum factors for the year (federal reference rate; Ontario table; Quebec prescribed rate) | `lif/*` | OSFI; FSRA; Retraite Québec — *Flash Retirement* |
-| **Feb–Apr** | Provincial budgets (rate changes usually take effect the *following* January, sometimes mid-year) | `provincial_tax/*` | each provincial Ministry of Finance budget |
+| **Late Sept / late Dec / late Mar / late Jun** | Next quarter's OAS, GIS, Allowance maxima and GIS cutoffs | `oas.yaml` (the pension bands and the `gis` block) | Service Canada — *Old Age Security payment amounts*; ESDC quarterly rate card |
+| **~Nov 1** | YMPE, YAMPE, CPP/QPP contribution rates and maxima for next year | `cpp.yaml`; there is no QPP file (L1) | CRA — *CPP contribution rates, maximums and exemptions*; Retraite Québec — *QPP figures* |
+| **Mid/late Nov** | Federal indexation factor; brackets; BPA; age amount; all indexed credits; TFSA limit; RRSP/MP/DB limits; OAS recovery threshold for the coming income year | `federal.yaml`, `tfsa.yaml`, `rrif.yaml` (`rrsp.room`), `oas.yaml` (`recovery_tax`) | CRA — *Indexation adjustment for personal income tax and benefit amounts*; CRA — *MP, DB, RRSP, DPSP, ALDA, TFSA limits and the YMPE* |
+| **Nov–Dec** | Quebec indexation factor, brackets, credits, HSF thresholds, RAMQ premium | none (L1) | Ministère des Finances du Québec — *Parameters of the Personal Income Tax System*; Revenu Québec |
+| **Dec–Jan** | Provincial T4032 payroll tables (each province's brackets, BPA, factor); Ontario surtax triggers | the province file, `ab.yaml` | CRA — *T4032 Payroll Deductions Tables* (January edition) |
+| **Late Dec / Jan** | CPP/QPP annual benefit indexation; new-year maximum and average pensions; survivor/disability maxima | `cpp.yaml`; there is no QPP file (L1) | canada.ca — *CPP pensions and benefits monthly amounts*; Retraite Québec |
+| **Jan** | LIF maximum factors for the year (federal reference rate; Ontario table; Quebec prescribed rate) | the `lif` block of the province file | OSFI; FSRA; Retraite Québec — *Flash Retirement* |
+| **Feb–Apr** | Provincial budgets (rate changes usually take effect the *following* January, sometimes mid-year) | the province file, `ab.yaml` | each provincial Ministry of Finance budget |
 | **Spring / Fall** | Federal budget (Budget 2025 was Nov 4, 2025; budgets are now expected in the fall) — watch for RRIF, capital-gains, credit-rate and benefit changes | any | Department of Finance Canada |
-| **July 1** | New benefit year: GIS/Allowance reset to prior-year income; CCB, GST credit and A-CESG/CLB income thresholds; OAS recovery period rolls to prior-year income | `gis`, `benefits`, `resp` | Service Canada; CRA; ESDC *CLB income brackets notice* |
-| **Quarterly** | CRA prescribed interest rate (spousal loans, refund/arrears interest) | `misc` | CRA — *Prescribed interest rates* |
+| **July 1** | New benefit year: GIS/Allowance reset to prior-year income; CCB, GST credit and A-CESG/CLB income thresholds; OAS recovery period rolls to prior-year income | `oas.yaml` (`gis`, `benefit_year`), `resp.yaml`; no file holds the CCB | Service Canada; CRA; ESDC *CLB income brackets notice* |
+| **Quarterly** | CRA prescribed interest rate (spousal loans, refund/arrears interest) | none | CRA — *Prescribed interest rates* |
 
-**Test-suite implications.** Every YAML figure marked 🔄 should carry a `valid_from` / `valid_to` and a `checked_on` date, and the test suite should (a) assert the combined top marginal rate per jurisdiction (§3.2), (b) assert the OAS full-clawback ceiling is *computed*, not stored, (c) reproduce the canada.ca GIS table for a zero-income single and a zero-income couple, (d) reproduce the 50%-inclusion vs. 138%-gross-up asymmetry between capital gains and eligible dividends in a benefit test, and (e) fail loudly when the simulation date passes the `valid_to` of any quarterly figure.
+**Test-suite implications.** Sources are recorded as `# YYYY-MM-DD https://...` comment lines above the values they source. `tests/params/test_param_provenance.py` requires at least one dated source in each file under a year directory such as `params/2026/`, and that every date is a real date no later than today; it does not require a date on every source. One parameter year serves a whole run (L5, L7), so the files carry no validity dates.
 
 ---
 
