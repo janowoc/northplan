@@ -1033,16 +1033,17 @@ def test_parse_yaml_matches_safe_load_on_random_merges() -> None:
     assert compared >= 1_000
 
 
-def _tracked_yaml_files() -> list[str]:
-    root = Path(__file__).resolve().parents[2]
+_REPO_ROOT: Final = Path(__file__).resolve().parents[2]
+
+
+def _tracked_yaml_files(root: Path = _REPO_ROOT) -> list[str]:
     listing = subprocess.run(
-        ["git", "ls-files", "*.yaml", "*.yml"],
+        ["git", "ls-files", "-z", "*.yaml", "*.yml"],
         cwd=root,
         check=True,
         capture_output=True,
-        text=True,
-    ).stdout.split()
-    return [str(root / name) for name in listing]
+    ).stdout.split(b"\0")
+    return [str(root / os.fsdecode(name)) for name in listing if name]
 
 
 @pytest.mark.parametrize("path", _tracked_yaml_files())
@@ -1053,6 +1054,29 @@ def test_parse_yaml_matches_safe_load_on_every_tracked_yaml(path: str) -> None:
 
 def test_tracked_yaml_listing_is_not_empty() -> None:
     assert len(_tracked_yaml_files()) > 10
+
+
+def test_tracked_yaml_listing_keeps_names_with_spaces_and_non_ascii(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Git exports variables such as GIT_DIR and GIT_INDEX_FILE to the hooks it runs. When the
+    # suite runs from a hook, they can aim the git commands below at the caller's repository,
+    # so drop every GIT_* variable and the user's and system's git config.
+    for key in [k for k in os.environ if k.startswith("GIT_")]:
+        monkeypatch.delenv(key)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    names = ["a b.yaml", "é.yaml", "sub/c.yml", "d.txt", os.fsdecode(b"\xff.yaml")]
+    for name in names:
+        file = tmp_path / name
+        file.parent.mkdir(exist_ok=True)
+        file.write_text("k: 1\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True, capture_output=True)
+    subprocess.run(["git", "add", "--force", "."], cwd=tmp_path, check=True, capture_output=True)
+
+    assert sorted(_tracked_yaml_files(tmp_path)) == sorted(
+        str(tmp_path / name) for name in names if not name.endswith(".txt")
+    )
 
 
 def test_parse_yaml_refuses_a_repeated_key_in_an_omap() -> None:
