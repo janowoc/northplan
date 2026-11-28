@@ -1046,8 +1046,18 @@ def _tracked_yaml_files(root: Path = _REPO_ROOT) -> list[str]:
     return [str(root / os.fsdecode(name)) for name in listing if name]
 
 
-@pytest.mark.parametrize("path", _tracked_yaml_files())
-def test_parse_yaml_matches_safe_load_on_every_tracked_yaml(path: str) -> None:
+@pytest.mark.parametrize(
+    "path",
+    _tracked_yaml_files(),
+    ids=lambda path: Path(path).relative_to(_REPO_ROOT).as_posix(),
+)
+def test_parse_yaml_matches_safe_load_on_every_tracked_yaml(
+    path: str, request: pytest.FixtureRequest
+) -> None:
+    relative = Path(path).relative_to(_REPO_ROOT).as_posix()
+    assert request.node.callspec.id == relative.encode("unicode_escape").decode("ascii"), (
+        f"test ID {request.node.callspec.id!r} is not the relative path {relative!r}"
+    )
     text = Path(path).read_text(encoding="utf-8")
     assert repr(parse_yaml(text)) == repr(yaml.safe_load(text))
 
