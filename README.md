@@ -45,7 +45,7 @@ the lines no case reaches yet
 ([#69](https://github.com/janowoc/northplan/issues/69)).
 
 Scope of the first version: Alberta residents, no GIS, no Quebec. See
-`CLAUDE.md`.
+`CONTRIBUTING.md`.
 
 ## Design decisions
 
@@ -144,7 +144,7 @@ by hand, under a comment giving the source URL and the date it was checked —
 that comment is the audit record. When a requested parameter is absent, the
 loader raises `MissingParameterError` rather than returning a default — there
 is deliberately no way to supply one. The mortality table is a parameter. So
-are the filing month and the indexation schedules. See `CLAUDE.md`.
+are the filing month and the indexation schedules. See `CONTRIBUTING.md`.
 
 ## File formats
 

@@ -211,8 +211,9 @@ N. [BLOCKER|CONCERN|NIT] path/to/file.py:LINE — one-line summary
 
 Tag definitions:
 
-- **BLOCKER** — produces a wrong number, violates a rule in `CLAUDE.md`, or
-  makes a result unverifiable. Must be fixed before the human accepts.
+- **BLOCKER** — produces a wrong number, violates a rule in `CONTRIBUTING.md`
+  or `CLAUDE.md`, or makes a result unverifiable. Must be fixed before the
+  human accepts.
 - **CONCERN** — likely wrong, or right by accident, or untested where it
   matters. Needs a decision.
 - **NIT** — style, naming, clarity. No numeric consequence.

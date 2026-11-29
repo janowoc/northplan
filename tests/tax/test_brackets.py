@@ -294,7 +294,7 @@ def test_a_nan_income_stays_nan_in_both_functions() -> None:
 
 
 def test_every_function_accepts_a_read_only_array() -> None:
-    """CLAUDE.md requires every state array to be read-only, so callers pass one."""
+    """CONTRIBUTING.md requires every state array to be read-only, so callers pass one."""
     income = np.array(INCOMES, dtype=np.float64)
     income.setflags(write=False)
     np.testing.assert_allclose(tax_on_income(income, EDGES, RATES), EXPECTED_TAX)

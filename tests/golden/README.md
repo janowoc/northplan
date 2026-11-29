@@ -168,8 +168,8 @@ names `rounding` as its replacement.
 These four numbers describe how a source *publishes* a figure, never the tax
 system itself — no bracket, rate, threshold, or credit lives among them —
 which is why they are fixed in `conftest.py` (`ROUNDING_TOLERANCES`) rather
-than under `params/`, which `CLAUDE.md` reserves for hand-populated tax
-parameters. There is deliberately no fifth, numeric escape hatch: a source
+than under `params/`, which `CONTRIBUTING.md` reserves for hand-populated
+tax parameters. There is deliberately no fifth, numeric escape hatch: a source
 whose imprecision none of the four members describes gets a new member added
 to that table, in a diff someone reviews, not a bespoke tolerance a case
 writer can quietly inflate. If real cases later prove this too strict,

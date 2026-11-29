@@ -1064,8 +1064,8 @@ def _synthetic_shape_column(
     round 0.01 steps back up, with the terminal row forced to 1.0 by the same
     convention the real tables use (L10). Every value is a fixed step chosen
     for readability and round enough that nobody could mistake it for a
-    published probability — CLAUDE.md permits exactly this kind of made-up
-    table to exercise arithmetic.
+    published probability — CONTRIBUTING.md permits exactly this kind of
+    made-up table to exercise arithmetic.
 
     Used only to build the three breakages for
     ``_check_the_table_falls_to_a_single_trough_then_rises`` below, and to
@@ -1369,12 +1369,12 @@ def test_every_check_a_mortality_file_names_by_identifier_exists() -> None:
     """No parameter file cites a check that has been renamed out from under it.
 
     The boxed warning in the template and in each live file names the check
-    that may be assumed of the rows, by its Python identifier. CLAUDE.md
-    forbids an agent from editing anything under ``params/``, so a rename of
-    that check leaves a stale citation that the person who did the renaming
-    cannot fix — a quieter version of the flat contradiction issue 27 was
-    written to remove. This fails in the test module instead, where the rename
-    happened and where an agent may act.
+    that may be assumed of the rows, by its Python identifier.
+    CONTRIBUTING.md forbids an agent from editing anything under ``params/``,
+    so a rename of that check leaves a stale citation that the person who did
+    the renaming cannot fix — a quieter version of the flat contradiction issue
+    27 was written to remove. This fails in the test module instead, where the
+    rename happened and where an agent may act.
     """
     known = {check.__name__ for check in MORTALITY_CHECKS}
     cited: set[str] = set()

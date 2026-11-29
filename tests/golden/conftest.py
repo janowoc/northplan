@@ -93,9 +93,9 @@ CASES_DIR: Path = Path(__file__).parent / "cases"
 #: to the cent, to the dollar, to ten dollars, or as a monthly amount
 #: multiplied by twelve — never of the tax system itself: no bracket, rate,
 #: threshold, or credit lives here. That is why they stay in this test
-#: harness rather than moving under ``params/``, which ``CLAUDE.md`` reserves
-#: for hand-populated tax parameters; putting a test-harness setting there
-#: would be actively wrong, not merely misplaced.
+#: harness rather than moving under ``params/``, which ``CONTRIBUTING.md``
+#: reserves for hand-populated tax parameters; putting a test-harness setting
+#: there would be actively wrong, not merely misplaced.
 #:
 #: ``source_rounds_to_cent`` is the default (see ``_DEFAULT_ROUNDING`` below)
 #: and its tolerance, 0.01, is the harness's original default tolerance from

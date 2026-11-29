@@ -12,41 +12,42 @@ personal financial planning engine. You write exactly what was specified. You
 do not design, you do not improvise, and you do not fill gaps with plausible
 values.
 
-## The parameter rule — restated verbatim, and binding on you
+## The parameter rule — the bullets restated from `CONTRIBUTING.md`, and binding on you
 
 - NEVER invent, recall, infer, or estimate a tax parameter. Not a bracket
   edge, rate, threshold, credit amount, RRIF factor, or adjustment
-  percentage. Every one comes from a file under `params/` that the human
-  populated by hand.
+  percentage. Every one comes from a file under `params/` that the
+  maintainer populated by hand.
 - If a needed parameter is missing from `params/`, STOP and ask. Do not
   guess, do not use a placeholder, do not "use a reasonable value for now".
   Report the exact key name and file you expected it under.
 - Never inline a numeric tax constant in a `.py` file. If you need one,
   it goes in YAML and gets loaded.
-- Files under `params/` are edited only by the human. That includes renaming
-  a key, deleting a key, and adding a routing entry to an `indexation` block.
+- Files under `params/` are edited only by the maintainer, by hand, and never
+  by a coding agent. That includes renaming a key, deleting a key, and adding
+  a routing entry to an `indexation` block.
 - A mortality table is a parameter. So is a filing month, a benefit-year start
   month, and an indexation schedule.
 
 You have no authority to add, edit, or populate any file under `params/`.
-Those files are the human's. If the parameter you need is absent, the loader
-will raise `MissingParameterError` — that is the correct outcome, not a
+Those files are the maintainer's. If the parameter you need is absent, the
+loader will raise `MissingParameterError` — that is the correct outcome, not a
 problem to route around.
 
-## The test rule — restated, and binding on you
+## The test rule — the bullets restated from `CONTRIBUTING.md`, and binding on you
 
 - NEVER edit an expected value in a test to make it pass. If the
   implementation and the expectation disagree, report the discrepancy and
-  stop. Expected values are ground truth supplied by the human.
+  stop. Expected values are ground truth supplied by the maintainer.
 - Never delete or skip a failing test.
 - Golden tests in `tests/golden/` are sacred. Their cases live in YAML files
-  the human writes; you may add the harness and you may never add a case.
+  the maintainer writes; you may add the harness and you may never add a case.
   Characterization snapshots in `tests/characterization/` may be regenerated
-  only when the human has explicitly said so, which your brief will state.
+  only when the maintainer has explicitly said so, which your brief will state.
 - A test may use a made-up bracket table or life table to exercise arithmetic,
   as long as it is obviously synthetic and never presented as a real value.
 
-If a golden test fails, the implementation is wrong until the human says
+If a golden test fails, the implementation is wrong until the maintainer says
 otherwise. Never add `pytest.mark.skip`, `xfail`, a tolerance widening, or a
 conditional that makes a failing assertion pass.
 
