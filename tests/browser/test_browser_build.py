@@ -56,13 +56,13 @@ def listed(root: Path) -> list[str]:
 
 
 def listed_before(root: Path) -> list[str]:
-    """The text-decoded listing this PR replaces, kept for the differential test."""
+    """The listing read as text, which raises UnicodeDecodeError on a non-UTF-8 name."""
     out = git(root, "ls-files", "-z", "engine", "report", "params")
     return sorted(name for name in out.split("\0") if name)
 
 
 def isolate_git_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep a scratch repository's git commands away from the caller's hooks and config."""
+    """Drop inherited GIT_* variables and global/system config for a scratch repository."""
     for key in [k for k in os.environ if k.startswith("GIT_")]:
         monkeypatch.delenv(key)
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)

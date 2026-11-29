@@ -80,6 +80,8 @@ def test_every_python_file_is_formatted() -> None:
 def test_listed_python_files_keep_names_that_splitlines_would_break(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # Drop the GIT_* variables a hook may export and the global/system config so
+    # the scratch repository's git commands cannot reach the real repository.
     for key in [k for k in os.environ if k.startswith("GIT_")]:
         monkeypatch.delenv(key)
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
@@ -97,11 +99,12 @@ def test_listed_python_files_keep_names_that_splitlines_would_break(
     subprocess.run(
         ["git", "config", "core.quotePath", "false"], cwd=tmp_path, check=True, capture_output=True
     )
-    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True, capture_output=True)
+    subprocess.run(["git", "add", "--force", "."], cwd=tmp_path, check=True, capture_output=True)
 
-    # With quoting off, git emits the invalid byte raw, so the old text=True
-    # listing raises; with quoting on it emits octal escapes and splitlines()
-    # still miscounts the U+0085 and U+2028 names. -z avoids both.
+    # With git's default quoting the non-ASCII names come out octal-escaped as
+    # single ASCII lines, so splitlines() counts them correctly and no decode
+    # fails. Both effects here need quotePath=false: the raw invalid byte makes
+    # text=True raise, and U+0085/U+2028 split into extra lines. -z avoids both.
     with pytest.raises(UnicodeDecodeError):
         subprocess.run(
             ["git", "ls-files", "--cached", "--others", "--exclude-standard", "*.py"],
@@ -111,3 +114,28 @@ def test_listed_python_files_keep_names_that_splitlines_would_break(
             text=True,
         )
     assert listed_python_files(tmp_path) == sorted(names)
+
+    # A second repository without the invalid byte isolates the miscount: the
+    # line-separator names are valid UTF-8, so only splitlines() breaks.
+    split_names = ["plain.py", "one\u2028two.py", "three\u0085four.py"]
+    split_root = tmp_path / "split"
+    split_root.mkdir()
+    for name in split_names:
+        (split_root / name).write_text("x = 1\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=split_root, check=True, capture_output=True)
+    subprocess.run(
+        ["git", "config", "core.quotePath", "false"],
+        cwd=split_root,
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(["git", "add", "--force", "."], cwd=split_root, check=True, capture_output=True)
+    old = subprocess.run(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "*.py"],
+        cwd=split_root,
+        capture_output=True,
+        check=True,
+        text=True,
+    ).stdout
+    assert len(old.splitlines()) > len(split_names)
+    assert listed_python_files(split_root) == sorted(split_names)

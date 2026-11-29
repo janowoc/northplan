@@ -126,6 +126,8 @@ def test_the_page_ships_in_the_package(install: Install) -> None:
 def test_tracked_web_files_keep_quotes_backslashes_and_odd_bytes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # Drop the GIT_* variables a hook may export and the global/system config so
+    # the scratch repository's git commands cannot reach the real repository.
     for key in [k for k in os.environ if k.startswith("GIT_")]:
         monkeypatch.delenv(key)
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
@@ -145,9 +147,14 @@ def test_tracked_web_files_keep_quotes_backslashes_and_odd_bytes(
         check=True,
         text=True,
     ).stdout.splitlines()
-    # Without -z git quotes the names with a quote, a backslash or an odd byte,
-    # so the old line-separated listing cannot be used as a plain path.
-    assert any(name.startswith('"') for name in old)
+    # Under git's default quoting the quote, backslash and invalid-byte names
+    # each become one octal-escaped ASCII line; editor.js is the only unquoted
+    # one. The old listing then failed on each quoted entry, not on decoding:
+    # a UnicodeDecodeError here needs quotePath=false. -z avoids the quoting.
+    quoted = [name for name in old if name.startswith('"')]
+    assert len(quoted) == len(names) - 1
+    with pytest.raises(ValueError):
+        {Path(name).relative_to("api/web") for name in old}
     assert tracked_web_files(tmp_path) == {Path(name) for name in names}
 
 

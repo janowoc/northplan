@@ -180,6 +180,8 @@ def missing_header_fields(relative_path: str) -> list[str]:
 def test_tracked_files_keep_names_that_are_not_valid_utf8(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # Drop the GIT_* variables a hook may export and the global/system config so
+    # the scratch repository's git commands cannot reach the real repository.
     for key in [k for k in os.environ if k.startswith("GIT_")]:
         monkeypatch.delenv(key)
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
@@ -190,11 +192,12 @@ def test_tracked_files_keep_names_that_are_not_valid_utf8(
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True, capture_output=True)
     subprocess.run(["git", "add", "--force", "."], cwd=tmp_path, check=True, capture_output=True)
 
-    before = subprocess.run(
-        ["git", "ls-files", "-z"], cwd=tmp_path, capture_output=True, check=True, text=True
-    ).stdout
+    # The old text=True listing decodes inside run(), so the invalid byte raises
+    # there rather than at a later split. Guard the call itself.
     with pytest.raises(UnicodeDecodeError):
-        before.split("\0")
+        subprocess.run(
+            ["git", "ls-files", "-z"], cwd=tmp_path, capture_output=True, check=True, text=True
+        )
     assert tracked_files(tmp_path) == sorted(names)
 
 
