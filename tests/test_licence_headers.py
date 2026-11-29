@@ -19,8 +19,10 @@ under version control from one that merely exists.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -93,16 +95,15 @@ SLASH_LICENCE_RE = re.compile(_SLASH_OPENER + r"SPDX-License-Identifier:\s*AGPL-
 SLASH_SUFFIXES = frozenset({".js", ".mjs"})
 
 
-def tracked_files() -> list[str]:
-    """Every file under version control, as a path relative to the repository root."""
+def tracked_files(root: Path = REPO_ROOT) -> list[str]:
+    """Every file under version control in ``root``, as a path relative to it."""
     completed = subprocess.run(
         ["git", "ls-files", "-z"],
-        cwd=REPO_ROOT,
+        cwd=root,
         capture_output=True,
-        text=True,
         check=True,
     )
-    return sorted(entry for entry in completed.stdout.split("\0") if entry)
+    return sorted(os.fsdecode(entry) for entry in completed.stdout.split(b"\0") if entry)
 
 
 def is_in_scope(relative_path: str) -> bool:
@@ -171,6 +172,30 @@ def missing_header_fields(relative_path: str) -> list[str]:
     return header_fields_missing_from(
         (REPO_ROOT / relative_path).read_text(encoding="utf-8"), Path(relative_path).suffix
     )
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="Windows cannot store file names with invalid UTF-8 bytes"
+)
+def test_tracked_files_keep_names_that_are_not_valid_utf8(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for key in [k for k in os.environ if k.startswith("GIT_")]:
+        monkeypatch.delenv(key)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    names = ["plain.py", "with space.md", os.fsdecode(b"\xff.md")]
+    for name in names:
+        (tmp_path / name).write_text("x\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True, capture_output=True)
+    subprocess.run(["git", "add", "--force", "."], cwd=tmp_path, check=True, capture_output=True)
+
+    before = subprocess.run(
+        ["git", "ls-files", "-z"], cwd=tmp_path, capture_output=True, check=True, text=True
+    ).stdout
+    with pytest.raises(UnicodeDecodeError):
+        before.split("\0")
+    assert tracked_files(tmp_path) == sorted(names)
 
 
 def test_the_file_enumeration_is_not_empty() -> None:

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 import tomllib
@@ -45,8 +46,27 @@ def git(root: Path, *arguments: str) -> str:
 
 
 def listed(root: Path) -> list[str]:
+    out = subprocess.run(
+        ["git", "ls-files", "-z", "engine", "report", "params"],
+        cwd=root,
+        check=True,
+        capture_output=True,
+    ).stdout
+    return sorted(os.fsdecode(name) for name in out.split(b"\0") if name)
+
+
+def listed_before(root: Path) -> list[str]:
+    """The text-decoded listing this PR replaces, kept for the differential test."""
     out = git(root, "ls-files", "-z", "engine", "report", "params")
     return sorted(name for name in out.split("\0") if name)
+
+
+def isolate_git_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep a scratch repository's git commands away from the caller's hooks and config."""
+    for key in [k for k in os.environ if k.startswith("GIT_")]:
+        monkeypatch.delenv(key)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
 
 
 @pytest.fixture(scope="module")
@@ -266,6 +286,35 @@ def test_the_parameter_years_are_the_four_digit_directories_in_the_archive(
     build_module.build(tmp_path / "out", repository)
     info = json.loads((tmp_path / "out" / "build-info.json").read_text(encoding="utf-8"))
     assert info["parameter_years"] == ["2030", "2031"]
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="Windows cannot store file names with invalid UTF-8 bytes"
+)
+def test_listed_keeps_names_that_are_not_valid_utf8(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    isolate_git_env(monkeypatch)
+    repository = tmp_path / "repository"
+    make_repository(repository)
+    odd = os.fsdecode(b"\xff.txt")
+    (repository / "engine" / odd).write_text("x = 1\n", encoding="utf-8")
+    (repository / "engine" / "with space.py").write_text("x = 2\n", encoding="utf-8")
+    git(repository, "add", "engine")
+    commit_all(repository)
+
+    with pytest.raises(UnicodeDecodeError):
+        listed_before(repository)
+    assert listed(repository) == sorted(
+        [
+            "engine/__init__.py",
+            f"engine/{odd}",
+            "engine/with space.py",
+            "params/2031/federal.yaml",
+            "params/notes.yaml",
+            "report/__init__.py",
+        ]
+    )
 
 
 def test_the_default_parameters_root_is_the_archives_params(site: Path, tmp_path: Path) -> None:

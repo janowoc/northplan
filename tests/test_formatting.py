@@ -12,11 +12,14 @@ reports a style the repository never adopted.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
 import tomllib
 from pathlib import Path
+
+import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -29,6 +32,17 @@ def _ruff(*args: str) -> subprocess.CompletedProcess[str]:
         text=True,
         check=False,
     )
+
+
+def listed_python_files(root: Path = REPO_ROOT) -> list[str]:
+    """Tracked or untracked-but-not-ignored Python files, one per NUL-delimited entry."""
+    listed = subprocess.run(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "*.py"],
+        cwd=root,
+        capture_output=True,
+        check=True,
+    ).stdout
+    return sorted(os.fsdecode(name) for name in listed.split(b"\0") if name)
 
 
 def test_installed_ruff_is_the_pinned_version() -> None:
@@ -53,14 +67,47 @@ def test_every_python_file_is_formatted() -> None:
 
     # Tracked or untracked but not ignored: the set ruff walks. An exclude
     # that dropped a file would otherwise pass as "already formatted".
-    listed = subprocess.run(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "*.py"],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.splitlines()
+    listed = listed_python_files()
     assert listed
     checked = re.search(r"(\d+) files? already formatted", completed.stdout)
     assert checked is not None, completed.stdout
     assert int(checked.group(1)) == len(listed), (completed.stdout, len(listed))
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="Windows cannot store file names with invalid UTF-8 bytes"
+)
+def test_listed_python_files_keep_names_that_splitlines_would_break(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for key in [k for k in os.environ if k.startswith("GIT_")]:
+        monkeypatch.delenv(key)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    names = [
+        "plain.py",
+        "with space.py",
+        "one\u2028two.py",
+        "three\u0085four.py",
+        os.fsdecode(b"\xff.py"),
+    ]
+    for name in names:
+        (tmp_path / name).write_text("x = 1\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True, capture_output=True)
+    subprocess.run(
+        ["git", "config", "core.quotePath", "false"], cwd=tmp_path, check=True, capture_output=True
+    )
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True, capture_output=True)
+
+    # With quoting off, git emits the invalid byte raw, so the old text=True
+    # listing raises; with quoting on it emits octal escapes and splitlines()
+    # still miscounts the U+0085 and U+2028 names. -z avoids both.
+    with pytest.raises(UnicodeDecodeError):
+        subprocess.run(
+            ["git", "ls-files", "--cached", "--others", "--exclude-standard", "*.py"],
+            cwd=tmp_path,
+            capture_output=True,
+            check=True,
+            text=True,
+        )
+    assert listed_python_files(tmp_path) == sorted(names)

@@ -99,21 +99,56 @@ def test_the_install_is_what_the_subprocesses_import(install: Install) -> None:
     assert not (install.target / "scenarios").exists()
 
 
-def test_the_page_ships_in_the_package(install: Install) -> None:
-    tracked = subprocess.run(
-        ["git", "ls-files", "api/web"],
-        cwd=REPO_ROOT,
+def tracked_web_files(root: Path = REPO_ROOT) -> set[Path]:
+    """The version-controlled api/web files, as paths relative to api/web."""
+    out = subprocess.run(
+        ["git", "ls-files", "-z", "api/web"],
+        cwd=root,
         capture_output=True,
-        text=True,
         check=True,
-    ).stdout.splitlines()
-    expected = {Path(name).relative_to("api/web") for name in tracked}
+    ).stdout
+    return {Path(os.fsdecode(name)).relative_to("api/web") for name in out.split(b"\0") if name}
+
+
+def test_the_page_ships_in_the_package(install: Install) -> None:
+    expected = tracked_web_files()
     shipped_root = install.target / "api" / "web"
     shipped = {path.relative_to(shipped_root) for path in shipped_root.rglob("*") if path.is_file()}
     assert expected
     assert shipped == expected
     for name in expected:
         assert (shipped_root / name).read_bytes() == (REPO_ROOT / "api" / "web" / name).read_bytes()
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="Windows cannot store file names with invalid UTF-8 bytes"
+)
+def test_tracked_web_files_keep_quotes_backslashes_and_odd_bytes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for key in [k for k in os.environ if k.startswith("GIT_")]:
+        monkeypatch.delenv(key)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    web = tmp_path / "api" / "web"
+    web.mkdir(parents=True)
+    names = ["editor.js", 'with "quote".js', "back\\slash.js", os.fsdecode(b"\xff.js")]
+    for name in names:
+        (web / name).write_text("// x\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True, capture_output=True)
+    subprocess.run(["git", "add", "--force", "."], cwd=tmp_path, check=True, capture_output=True)
+
+    old = subprocess.run(
+        ["git", "ls-files", "api/web"],
+        cwd=tmp_path,
+        capture_output=True,
+        check=True,
+        text=True,
+    ).stdout.splitlines()
+    # Without -z git quotes the names with a quote, a backslash or an odd byte,
+    # so the old line-separated listing cannot be used as a plain path.
+    assert any(name.startswith('"') for name in old)
+    assert tracked_web_files(tmp_path) == {Path(name) for name in names}
 
 
 def test_simulate_without_params_fails_with_the_hint(install: Install) -> None:

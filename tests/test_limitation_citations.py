@@ -26,8 +26,10 @@ define; the register itself and ``docs/archive/`` are not scanned either.
 from __future__ import annotations
 
 import ast
+import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -231,11 +233,11 @@ def check_every_entry_cited(
 # --- the real tree ---------------------------------------------------------------------------
 
 
-def _tracked_paths() -> set[str]:
+def _tracked_paths(root: Path = REPO_ROOT) -> set[str]:
     out = subprocess.run(
-        ["git", "ls-files", "-z"], cwd=REPO_ROOT, capture_output=True, check=True
+        ["git", "ls-files", "-z"], cwd=root, capture_output=True, check=True
     ).stdout
-    return {p.decode("utf-8") for p in out.split(b"\0") if p}
+    return {os.fsdecode(p) for p in out.split(b"\0") if p}
 
 
 def _scanned(tracked: set[str]) -> dict[str, str]:
@@ -247,6 +249,30 @@ def _scanned(tracked: set[str]) -> dict[str, str]:
         and not path.startswith("docs/archive/")
         and (REPO_ROOT / path).is_file()
     }
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="Windows cannot store file names with invalid UTF-8 bytes"
+)
+def test_tracked_paths_keep_names_that_are_not_valid_utf8(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for key in [k for k in os.environ if k.startswith("GIT_")]:
+        monkeypatch.delenv(key)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    odd = os.fsdecode(b"\xff.md")
+    for name in ["plain.py", odd]:
+        (tmp_path / name).write_text("x\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True, capture_output=True)
+    subprocess.run(["git", "add", "--force", "."], cwd=tmp_path, check=True, capture_output=True)
+
+    out = subprocess.run(
+        ["git", "ls-files", "-z"], cwd=tmp_path, capture_output=True, check=True
+    ).stdout
+    with pytest.raises(UnicodeDecodeError):
+        {p.decode("utf-8") for p in out.split(b"\0") if p}
+    assert _tracked_paths(tmp_path) == {"plain.py", odd}
 
 
 @pytest.fixture(scope="module")
