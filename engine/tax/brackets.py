@@ -170,7 +170,10 @@ def room_below_edge(
     Returns zero where income is already at or above the edge.
 
     Args:
-        income: Current taxable income, real dollars.
+        income: The income measured against the edge, real dollars. The brackets apply to
+            taxable income (line 26000), but ``engine.policy.withdrawal.fill_to_bracket``
+            passes year-to-date net income (line 23400) plus a projection of the rest of
+            the year (L44).
         edges: Upper bound of every bracket except the last, strictly ascending
             and positive, from ``params/`` as ``brackets.edges_annual``.
         edge_index: Index into ``edges`` of the ceiling to measure to. Must be

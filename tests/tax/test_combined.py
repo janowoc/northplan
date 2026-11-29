@@ -922,7 +922,7 @@ def test_assessment_age_amount_taxed_after_the_repayment(params) -> None:
     # income where the age amount is already zero (or already unclawed) on
     # both, the assertion above would still pass without the fix this issue
     # makes, which is exactly the hole this test closes.
-    credits_on_taxable_income = federal.non_refundable_credits(
+    credits_on_net_income_after_repayment = federal.non_refundable_credits(
         result.net_income_after_repayment,
         age,
         epi,
@@ -942,7 +942,7 @@ def test_assessment_age_amount_taxed_after_the_repayment(params) -> None:
         params.federal,
         JANUARY,
     )
-    assert np.all(credits_on_taxable_income > credits_on_net_income)
+    assert np.all(credits_on_net_income_after_repayment > credits_on_net_income)
 
     # Alberta is not also asserted here: its age amount grinds out at its own
     # reduction_threshold_annual + amount_annual / reduction_rate, which sits

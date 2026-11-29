@@ -48,7 +48,7 @@ _UNTAXED_KINDS = ("tfsa", "taxable")
 
 @dataclass(frozen=True, slots=True)
 class OrderedWithdrawal:
-    """Draw accounts in a fixed order, up to a taxable-income ceiling for the year.
+    """Draw accounts in a fixed order, with an optional fill toward a federal bracket edge.
 
     Two things happen every month, independently:
 
@@ -225,7 +225,7 @@ class OrderedWithdrawal:
 
 
 def fill_to_bracket(
-    taxable_income_ytd: ArrayLike,
+    net_income_ytd: ArrayLike,
     bracket_edges: tuple[float, ...],
     ceiling_index: int,
     available: ArrayLike,
@@ -239,8 +239,9 @@ def fill_to_bracket(
     fill it once rather than twelve times.
 
     Args:
-        taxable_income_ytd: Net income recognised so far this calendar year, before this
-            withdrawal, ``(n_paths,)`` -- year to date, not a projection of the year's total.
+        net_income_ytd: This person's net income (line 23400) recognised so far this
+            calendar year, before this withdrawal and with no pension split applied,
+            ``(n_paths,)`` -- year to date, not a projection of the year's total.
         bracket_edges: Current year's bracket edges, from ``params/``.
         ceiling_index: Which edge to fill to.
         available: Balance available to withdraw this month, ``(n_paths,)``.
@@ -248,7 +249,7 @@ def fill_to_bracket(
             down to one in December.
         projected_income_rest_of_year: Non-negative income expected to be recognised in the
             months after this one, before any further fill, ``(n_paths,)``. Added to
-            ``taxable_income_ytd`` before the room below the edge is measured.
+            ``net_income_ytd`` before the room below the edge is measured.
 
     Returns:
         This month's withdrawal amount, non-negative and capped by ``available``. Zero where
@@ -258,7 +259,7 @@ def fill_to_bracket(
         IndexError: If ``ceiling_index`` is not a valid, non-negative index into
             ``bracket_edges``.
     """
-    projected_total = np.asarray(taxable_income_ytd, dtype=np.float64) + np.asarray(
+    projected_total = np.asarray(net_income_ytd, dtype=np.float64) + np.asarray(
         projected_income_rest_of_year, dtype=np.float64
     )
     room = room_below_edge(projected_total, bracket_edges, ceiling_index)
@@ -276,7 +277,7 @@ def _projected_income_rest_of_year(
 
     Args:
         net_income_ytd: This person's year-to-date net income, ``(n_paths,)`` -- the same
-            figure passed as ``fill_to_bracket``'s ``taxable_income_ytd``.
+            figure passed as ``fill_to_bracket``'s ``net_income_ytd``.
         person: This person's state after phase 6.
         month: The current calendar month, 1 to 12. In December the run-rate term is zero.
 
