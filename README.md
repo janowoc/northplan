@@ -353,9 +353,10 @@ supplies `scenarios/minimal.yaml`, so such an install answers 404 at
 
 ## Development
 
-Each piece of work is a GitHub issue or an open pull request. The first
-version was built engine first, UI last, in the order archived in
-`docs/archive/roadmap-v0.1.0.md`.
+How to contribute, and the rules every change follows, are in
+[CONTRIBUTING.md](CONTRIBUTING.md); how to report a vulnerability is in
+[SECURITY.md](SECURITY.md). The first version was built engine first, UI last,
+in the order archived in `docs/archive/roadmap-v0.1.0.md`.
 
 **RESP sanity check:** contributions up to the CESG maximum should beat
 smaller ones whenever the plan is spent on education: a guaranteed match is

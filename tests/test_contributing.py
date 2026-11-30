@@ -1,22 +1,27 @@
 # SPDX-FileCopyrightText: 2026 Jan Owoc
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""The import that puts the binding rules in every Claude Code session.
+"""The import that puts the binding rules in every Claude Code session
+started at the repository root.
 
 ``CLAUDE.md`` carries the maintainer's workflow and imports ``CONTRIBUTING.md``,
 which holds the rules that bind every contributor, with a bare ``@`` line. If
 that line is lost, a session starts without the rules and nothing else fails.
-This module owns two checks over the real files: the import is present exactly
+This module owns checks over the real files: the import is present exactly
 once, outside every HTML comment and fenced block and unindented, and neither
 file holds an ``@`` in prose that Claude Code might expand as another import.
+It also checks ``AGENTS.md``, which Claude Code expands the same way when a
+user turns on reading it: it holds no ``@`` in prose and links to
+``CONTRIBUTING.md``.
 
 Claude Code does not expand an ``@`` inside a fenced code block or an HTML
 comment. Only fenced blocks are removed here: an ``@`` in a code span or a
 comment still counts as prose, which is the safe direction. Only the import
-line is judged against comments. Fence detection judges each line on its own
-and knows nothing of HTML blocks or list items, so a fence inside either can
-hide the prose that follows it. The helpers are pure functions over a string
-so that they are tested on synthetic text.
+line and the link in ``AGENTS.md`` are judged against comments. Fence
+detection judges each line on its own and knows nothing of HTML blocks or list
+items, so a fence inside either can hide the prose that follows it. The
+helpers are pure functions over a string so that they are tested on synthetic
+text.
 """
 
 from __future__ import annotations
@@ -132,6 +137,16 @@ def test_claude_md_has_no_other_import():
 def test_contributing_md_has_no_import():
     text = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
     assert at_signs_in_prose(text) == []
+
+
+def test_agents_md_has_no_import():
+    text = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    assert at_signs_in_prose(text) == []
+
+
+def test_agents_md_points_to_contributing():
+    text = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    assert any("[CONTRIBUTING.md](CONTRIBUTING.md)" in line for line in import_lines(text))
 
 
 def test_prose_keeps_a_bare_import_line():

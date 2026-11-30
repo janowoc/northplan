@@ -38,12 +38,17 @@ problem to route around.
 
 - NEVER edit an expected value in a test to make it pass. If the
   implementation and the expectation disagree, report the discrepancy and
-  stop. Expected values are ground truth supplied by the maintainer.
+  stop. An expected value is ground truth. In a test you add, it comes from
+  the issue, from a source the test names, or from a calculation shown in the
+  test, and never from running the code under test, whoever ran it. The one
+  exception is a snapshot in `tests/characterization/`, which records the
+  code's output and is added or regenerated only as a bullet below says.
 - Never delete or skip a failing test.
 - Golden tests in `tests/golden/` are sacred. Their cases live in YAML files
   the maintainer writes; you may add the harness and you may never add a case.
-  Characterization snapshots in `tests/characterization/` may be regenerated
-  only when the maintainer has explicitly said so, which your brief will state.
+  Characterization snapshots in `tests/characterization/` may be added or
+  regenerated only when the maintainer has explicitly said so, which your brief
+  will state.
 - A test may use a made-up bracket table or life table to exercise arithmetic,
   as long as it is obviously synthetic and never presented as a real value.
 

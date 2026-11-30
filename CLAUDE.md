@@ -60,12 +60,23 @@ it approves it; if declined, the import stays disabled.
   review of a half-written tree reports the race rather than the code.
 - Neither agent commits and neither closes an issue. You commit after the
   review, once I have seen it.
-- A pull request is worked as itself and needs no issue. The `verifier` agent
-  reviews its diff before I merge it. Unless it comes from a fork, a fix it
-  needs goes on its branch, and the fix's commit carries no `Refs` line.
+- Before reviewing a pull request from outside, as `CONTRIBUTING.md` defines
+  it, check it against `CONTRIBUTING.md`: one that is not on an issue assigned
+  to its author, and is not a spelling, link or formatting fix that changes no
+  meaning, is closed without review. Tell me, so that I can close it. Do not
+  review it, and do not close it yourself.
+- A pull request that is not from outside, or that passes that check, is worked
+  as itself and needs no issue. The `verifier` agent reviews it before I merge
+  it, and its brief states and gives everything the verifier's prompt asks of a
+  brief for a pull request. Unless it comes from a fork or from outside, a fix
+  it needs goes on its branch, and the fix's commit carries no `Refs` line;
+  otherwise a change it needs is asked for in a review comment.
 - A pull request from a fork is read and never run: no checkout, no test run
   and no approval of its workflows until I have read it and say so. Nothing is
   pushed to its branch; a change it needs is asked for in a review comment.
+- Before I merge a pull request, draft its squashed commit message: its
+  title as the subject, the rationale from its description, its `Refs`
+  line, and every `Signed-off-by` line from its commits.
 
 ## Issues and pull requests
 - You may read and comment on GitHub issues and pull requests via `gh`. Show

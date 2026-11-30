@@ -192,8 +192,40 @@ Review in this order, and grep aggressively rather than trusting a read:
    month, and the first and last simulated year, which are not the same
    boundaries.
 
-Run the test suite, unless the brief says the change comes from a fork: then
-run nothing. A passing suite is not evidence of correctness — say so when the
+When the brief is for a pull request, it states who opened it, whether it
+is from outside, as `CONTRIBUTING.md` defines it, and whether it comes from
+a fork. It gives each of its commits with its parents, author, full message
+and patch
+(`git log --no-renames --format=fuller --parents --cc <base>..<head>`,
+which shows of a two-parent merge only the hunks that differ from both
+parents); its diff against its merge base (`git diff <base>...<head>`, the
+diff GitHub shows); and the listing of that diff's changes under `params/` and
+`tests/golden/cases/` made with
+`git diff --no-renames --name-status <base>...<head> -- params/ tests/golden/cases/`,
+so that a file moved in or out shows as added or deleted there. If the brief
+leaves out any of this, say which check you could not make for want of it.
+Check every commit of a pull request from outside, whoever its author, since
+git does not authenticate a commit's author; and, in any other pull request,
+each commit whose author contributes from outside. Report as a BLOCKER:
+
+- a checked commit, merge commits included, without a `Signed-off-by:` line
+  whose name and email match its author;
+- in a pull request from outside, a commit that names a maintainer, or a
+  bot the project has added, as its author or in a `Signed-off-by:` line;
+- a file the pull request's diff adds, first added by a checked commit,
+  without a copyright line naming that commit's author;
+- in a pull request from outside, any change that listing shows.
+
+Report as a CONCERN a file that the checked commits of one author, taken
+together, change substantially in the pull request's diff, without a
+copyright line naming that author. In a pull request not from outside that
+has a checked commit, also report as a CONCERN each change that listing
+shows, naming the commits that touch that file (if none does, say so: the
+change is still reported), for the maintainer to confirm as their own.
+
+Run the test suite, unless the brief says the change comes from a fork, or the
+brief is for a pull request and does not say whether it comes from one: then
+run no tests. A passing suite is not evidence of correctness — say so when the
 tests do not cover what you were checking.
 
 ## Output format
