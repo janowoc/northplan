@@ -26,6 +26,7 @@ define; the register itself and ``docs/archive/`` are not scanned either.
 from __future__ import annotations
 
 import ast
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -231,11 +232,13 @@ def check_every_entry_cited(
 # --- the real tree ---------------------------------------------------------------------------
 
 
-def _tracked_paths() -> set[str]:
-    out = subprocess.run(
-        ["git", "ls-files", "-z"], cwd=REPO_ROOT, capture_output=True, check=True
-    ).stdout
-    return {p.decode("utf-8") for p in out.split(b"\0") if p}
+def _tracked_paths(root: Path = REPO_ROOT) -> set[str]:
+    """Every path under version control in ``root``, relative to ``root``.
+
+    A name that is not valid in the filesystem encoding is returned as ``os.fsdecode`` decodes it.
+    """
+    out = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, check=True)
+    return {os.fsdecode(p) for p in out.stdout.split(b"\0") if p}
 
 
 def _scanned(tracked: set[str]) -> dict[str, str]:
@@ -481,3 +484,23 @@ def test_check_two_reports_a_python_file_that_does_not_parse() -> None:
 def test_check_two_reports_a_symbol_on_a_tracked_python_file_that_was_not_read() -> None:
     entries = {1: "**L1. T.** Lives in `x.py::f`."}
     assert check_pointers(entries, {"x.py"}, {}) == ["L1: x.py::f: file was not read"]
+
+
+@pytest.mark.usefixtures("isolated_git_environment")
+def test_the_tracked_listing_keeps_unusual_names_whole(tmp_path: Path) -> None:
+    names = [
+        "plain",
+        "a b",
+        "é",
+        os.fsdecode(b"\xff"),
+        'quo"te',
+        "back\\slash",
+        "next\x85line",
+        "line\u2028sep",
+    ]
+    for name in names:
+        (tmp_path / name).write_text("x\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True, capture_output=True)
+    subprocess.run(["git", "add", "--force", "."], cwd=tmp_path, check=True, capture_output=True)
+
+    assert _tracked_paths(tmp_path) == set(names)

@@ -36,6 +36,8 @@ A test that must build a scenario or policy the checks refuse opts out with
 keyword, and must not be blank. A build is checked or not by the marker of the
 test whose protocol is running, so a fixture wider than function scope is
 judged by the first test that requests it.
+
+:func:`isolated_git_environment` is for a test that runs git in a scratch repository.
 """
 
 from __future__ import annotations
@@ -157,3 +159,25 @@ def lock() -> Iterator[Callable[[Path, int], None]]:
     finally:
         for path, mode in reversed(saved):
             path.chmod(mode)
+
+
+@pytest.fixture
+def isolated_git_environment(
+    monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """For a test that runs git in a scratch repository: drop the caller's ``GIT_*`` variables and
+    switch off the user's git settings.
+
+    Two separate things are done. Every ``GIT_*`` variable is dropped: git exports
+    ``GIT_DIR``, ``GIT_INDEX_FILE`` and the like to the hooks it runs, and when the suite runs
+    from a hook they would aim a scratch repository's git commands at the caller's repository.
+    The global and system config and the personal ignore file are switched off: that keeps the
+    user's own settings, such as ``core.quotePath`` or an ignore pattern, from changing what
+    git prints. ``GIT_CONFIG_GLOBAL`` does not stop git reading the personal ignore file, so
+    ``XDG_CONFIG_HOME`` is pointed at an empty directory as well.
+    """
+    for key in [k for k in os.environ if k.startswith("GIT_")]:
+        monkeypatch.delenv(key)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path_factory.mktemp("xdg_config")))

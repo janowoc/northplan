@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 import tomllib
@@ -45,8 +46,13 @@ def git(root: Path, *arguments: str) -> str:
 
 
 def listed(root: Path) -> list[str]:
-    out = git(root, "ls-files", "-z", "engine", "report", "params")
-    return sorted(name for name in out.split("\0") if name)
+    out = subprocess.run(
+        ["git", "ls-files", "-z", "engine", "report", "params"],
+        cwd=root,
+        check=True,
+        capture_output=True,
+    ).stdout
+    return sorted(os.fsdecode(name) for name in out.split(b"\0") if name)
 
 
 @pytest.fixture(scope="module")
@@ -429,3 +435,65 @@ def test_a_tag_lookup_that_cannot_run_git_is_refused(
     with pytest.raises(build_module.BuildError, match="git rev-parse --verify"):
         build_module.build(out, scratch)
     assert not out.exists()
+
+
+@pytest.mark.usefixtures("isolated_git_environment")
+def test_the_listing_keeps_unusual_names_whole_and_stays_in_its_directories(
+    tmp_path: Path,
+) -> None:
+    names = [
+        "plain.py",
+        "a b.py",
+        "é.py",
+        os.fsdecode(b"\xff.py"),
+        'quo"te.py',
+        "back\\slash.py",
+        "next\x85line.py",
+        "line\u2028sep.py",
+    ]
+    expected = []
+    for index, name in enumerate(names):
+        directory = ("engine", "report", "params")[index % 3]
+        (tmp_path / directory).mkdir(exist_ok=True)
+        (tmp_path / directory / name).write_text("x\n", encoding="utf-8")
+        expected.append(f"{directory}/{name}")
+    (tmp_path / "browser").mkdir()
+    (tmp_path / "browser" / "outside.py").write_text("x\n", encoding="utf-8")
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "add", "--force", ".")
+
+    assert listed(tmp_path) == sorted(expected)
+
+
+@pytest.mark.usefixtures("isolated_git_environment")
+def test_a_listed_name_that_is_not_valid_utf8_is_an_error_naming_it(
+    tmp_path: Path, build_module: ModuleType
+) -> None:
+    repository = tmp_path / "repository"
+    make_repository(repository)
+    for directory, raw in (("report", b"\xff.py"), ("engine", b"\xfe.py")):
+        (repository / directory / os.fsdecode(raw)).write_text("x = 1\n", encoding="utf-8")
+    git(repository, "add", "--force", "engine", "report")
+    commit_all(repository)
+    out = tmp_path / "out"
+    expected = "files listed for the archive have names that are not valid UTF-8: " + ", ".join(
+        [repr(b"engine/\xfe.py"), repr(b"report/\xff.py")]
+    )
+    with pytest.raises(build_module.BuildError) as excinfo:
+        build_module.build(out, repository)
+    assert str(excinfo.value) == expected
+    assert not out.exists()
+
+
+@pytest.mark.usefixtures("isolated_git_environment")
+def test_a_listed_name_with_non_ascii_utf8_is_shipped(
+    tmp_path: Path, build_module: ModuleType
+) -> None:
+    repository = tmp_path / "repository"
+    make_repository(repository)
+    (repository / "engine" / "é.py").write_text("x = 1\n", encoding="utf-8")
+    git(repository, "add", "--force", "engine")
+    commit_all(repository)
+    build_module.build(tmp_path / "out", repository)
+    with zipfile.ZipFile(tmp_path / "out" / "northplan.zip") as archive:
+        assert "engine/é.py" in archive.namelist()

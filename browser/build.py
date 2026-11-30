@@ -95,10 +95,23 @@ def archive_members(root: Path) -> dict[str, Path]:
     """The archive's names mapped to the files that supply them, in sorted order.
 
     Raises:
-        BuildError: A listed file is missing on disk.
+        BuildError: A listed file's name is not valid UTF-8, a listed file is missing on disk,
+            or git fails.
     """
-    listed = _git(root, "ls-files", "-z", *ARCHIVE_DIRECTORIES).decode("utf-8").split("\0")
-    members = {name: root / name for name in listed if name}
+    entries = [e for e in _git(root, "ls-files", "-z", *ARCHIVE_DIRECTORIES).split(b"\0") if e]
+    names: list[str] = []
+    undecodable: list[bytes] = []
+    for entry in entries:
+        try:
+            names.append(entry.decode("utf-8"))
+        except UnicodeDecodeError:
+            undecodable.append(entry)
+    if undecodable:
+        raise BuildError(
+            "files listed for the archive have names that are not valid UTF-8: "
+            + ", ".join(repr(e) for e in sorted(undecodable))
+        )
+    members = {name: root / name for name in names}
     members[ENTRY_POINT] = root / "browser" / ENTRY_POINT
     missing = sorted(name for name, path in members.items() if not path.is_file())
     if missing:
@@ -120,8 +133,9 @@ def build(out_dir: Path, root: Path = ROOT) -> None:
     """Build the site under ``root`` into ``out_dir``.
 
     Raises:
-        BuildError: ``out_dir`` exists and is not empty, a file listed for the archive is
-            missing on disk, git fails, or ``pyproject.toml`` does not give a string version.
+        BuildError: ``out_dir`` exists and is not empty, a file listed for the archive has a
+            name that is not valid UTF-8 or is missing on disk, git fails, or ``pyproject.toml``
+            does not give a string version.
     """
     if out_dir.exists() and (not out_dir.is_dir() or any(out_dir.iterdir())):
         raise BuildError(f"{out_dir} exists and is not an empty directory; give a new one.")

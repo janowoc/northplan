@@ -19,6 +19,7 @@ under version control from one that merely exists.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -102,16 +103,13 @@ SLASH_LICENCE_RE = re.compile(
 SLASH_SUFFIXES = frozenset({".js", ".mjs"})
 
 
-def tracked_files() -> list[str]:
-    """Every file under version control, as a path relative to the repository root."""
-    completed = subprocess.run(
-        ["git", "ls-files", "-z"],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return sorted(entry for entry in completed.stdout.split("\0") if entry)
+def tracked_files(root: Path = REPO_ROOT) -> list[str]:
+    """Every file under version control in ``root``, as a path relative to ``root``, sorted.
+
+    A name that is not valid in the filesystem encoding is returned as ``os.fsdecode`` decodes it.
+    """
+    completed = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, check=True)
+    return sorted(os.fsdecode(entry) for entry in completed.stdout.split(b"\0") if entry)
 
 
 def is_in_scope(relative_path: str) -> bool:
@@ -745,3 +743,23 @@ def test_new_rule_matches_the_old_on_single_holder_headers() -> None:
         assert header_fields_missing_from(text, suffix) == _single_holder_oracle(text, suffix), (
             f"suffix={suffix!r} text={text!r}"
         )
+
+
+@pytest.mark.usefixtures("isolated_git_environment")
+def test_the_listing_keeps_unusual_names_whole(tmp_path: Path) -> None:
+    names = [
+        "plain",
+        "a b",
+        "é",
+        os.fsdecode(b"\xff"),
+        'quo"te',
+        "back\\slash",
+        "next\x85line",
+        "line\u2028sep",
+    ]
+    for name in names:
+        (tmp_path / name).write_text("x\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True, capture_output=True)
+    subprocess.run(["git", "add", "--force", "."], cwd=tmp_path, check=True, capture_output=True)
+
+    assert tracked_files(tmp_path) == sorted(names)

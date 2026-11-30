@@ -99,15 +99,19 @@ def test_the_install_is_what_the_subprocesses_import(install: Install) -> None:
     assert not (install.target / "scenarios").exists()
 
 
+def tracked_page_files(root: Path = REPO_ROOT) -> set[Path]:
+    """The files under version control in ``root/api/web``, as paths relative to ``api/web``.
+
+    A name that is not valid in the filesystem encoding is returned as ``os.fsdecode`` decodes it.
+    """
+    listing = subprocess.run(
+        ["git", "ls-files", "-z", "api/web"], cwd=root, capture_output=True, check=True
+    ).stdout
+    return {Path(os.fsdecode(name)).relative_to("api/web") for name in listing.split(b"\0") if name}
+
+
 def test_the_page_ships_in_the_package(install: Install) -> None:
-    tracked = subprocess.run(
-        ["git", "ls-files", "api/web"],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.splitlines()
-    expected = {Path(name).relative_to("api/web") for name in tracked}
+    expected = tracked_page_files()
     shipped_root = install.target / "api" / "web"
     shipped = {path.relative_to(shipped_root) for path in shipped_root.rglob("*") if path.is_file()}
     assert expected
@@ -228,3 +232,26 @@ print(json.dumps(out))
     completed = install.run([sys.executable, "-c", script, str(EXAMPLE), str(PARAMS)])
     assert completed.returncode == 0, completed.stderr
     assert json.loads(completed.stdout) == {"minimal": 404, "parse": [200, True]}
+
+
+@pytest.mark.usefixtures("isolated_git_environment")
+def test_the_page_listing_keeps_unusual_names_whole(tmp_path: Path) -> None:
+    names = [
+        "editor.js",
+        "plain.js",
+        "a b.js",
+        "é.js",
+        os.fsdecode(b"\xff.js"),
+        'quo"te.js',
+        "back\\slash.js",
+        "next\x85line.js",
+        "line\u2028sep.js",
+    ]
+    (tmp_path / "api" / "web").mkdir(parents=True)
+    for name in names:
+        (tmp_path / "api" / "web" / name).write_text("x\n", encoding="utf-8")
+    (tmp_path / "api" / "main.py").write_text("x\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True, capture_output=True)
+    subprocess.run(["git", "add", "--force", "."], cwd=tmp_path, check=True, capture_output=True)
+
+    assert tracked_page_files(tmp_path) == {Path(name) for name in names}

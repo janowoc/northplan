@@ -1066,16 +1066,8 @@ def test_tracked_yaml_listing_is_not_empty() -> None:
     assert len(_tracked_yaml_files()) > 10
 
 
-def test_tracked_yaml_listing_keeps_names_with_spaces_and_non_ascii(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # Git exports variables such as GIT_DIR and GIT_INDEX_FILE to the hooks it runs. When the
-    # suite runs from a hook, they can aim the git commands below at the caller's repository,
-    # so drop every GIT_* variable and the user's and system's git config.
-    for key in [k for k in os.environ if k.startswith("GIT_")]:
-        monkeypatch.delenv(key)
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+@pytest.mark.usefixtures("isolated_git_environment")
+def test_tracked_yaml_listing_keeps_names_with_spaces_and_non_ascii(tmp_path: Path) -> None:
     names = ["a b.yaml", "é.yaml", "sub/c.yml", "d.txt", os.fsdecode(b"\xff.yaml")]
     for name in names:
         file = tmp_path / name
