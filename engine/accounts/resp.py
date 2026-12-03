@@ -425,11 +425,12 @@ def education_draw(state: RespState) -> tuple[RespState, WithdrawalResult]:
 
     The payment draws grant and income **in proportion to their shares** of the
     ``grants + income`` pool while income is positive, as the CESP Provider User
-    Guide (version 4.0, October 2024), s.10.6.1.2, splits an EAP, and from grant
-    alone when income is zero or negative (the guide's worked example of a plan
-    with losses is s.10.6.4); contributions are drawn only once grant and income
-    are exhausted (``docs/limitations.md`` L31). No Canada Learning Bond is
-    modelled (L33).
+    Guide (version 4.0, October 2024), s.10.6.1.2, splits an EAP. When income is
+    zero or negative it draws from grant alone: the guide (s.10.6.4) sets a loss
+    against accumulated income first, then contributions, and computes an EAP on
+    the grant's book balance, up to the plan's value. Contributions are drawn only
+    once grant and income are exhausted, which is this engine's choice of order
+    (``docs/limitations.md`` L31). No Canada Learning Bond is modelled (L33).
 
     Takes no ``months_remaining`` argument: dividing by the months left would
     drain the plan by construction, making :func:`wind_up`, the grant

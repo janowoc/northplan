@@ -525,10 +525,20 @@ optimistic on the student's tax when the student has other income. Lives in
 `engine/core/step.py::_phase3_education_draws`.
 
 **L31. Withdrawal shape.** The plan pays the scheduled monthly education cost,
-or the plan's whole value if less; the payment draws grant and income in
-proportion to their shares while income is positive, and from grant alone when
-income is zero or negative; contributions are drawn only once grant and income
-are exhausted. Not modelled: the cap on assistance payments in the first
+or the plan's whole value if less. The payment comes first from grant and
+income: in proportion to their shares while income is positive, and from grant
+alone when income is zero or negative, as the CESP guide splits an assistance
+payment.
+
+*Order.* In reality the subscriber, while the student qualifies for assistance
+payments, chooses, within the guide's limits, how much to withdraw from
+contributions, tax-free and without repaying grant, and how much to take as an
+assistance payment. We draw contributions only once grant and income are
+exhausted. Direction: for the same payments, optimistic where the household
+would withdraw contributions sooner, since drawing grant and income first leaves
+no more of either for the wind-up to repay or tax; the student's tax is L30.
+
+*Cap.* Not modelled: the cap on assistance payments in the first
 thirteen weeks of study. Nothing checks the education cost against it: where the
 cost over those weeks exceeds the cap, the excess is still drawn from grant and
 income first. Direction: either way. Lives in

@@ -628,6 +628,223 @@ def test_education_draw_floors_the_grant_draw_when_income_is_negative() -> None:
     np.testing.assert_allclose(new_state.income, [-1e-14])
 
 
+# --- Education payment when accumulated income is zero or negative (issue #135) ---
+#
+# Reference: CESP RESP Provider User Guide, version 4.0, 11 October 2024. The engine has
+# one grant bucket, so a test that takes the guide's separate incentives (BCTESG, CLB,
+# CESG) pools them into `grants` and says so.
+
+
+def _draw(contributions: float, grants: float, income: float, cost: float):
+    state = dataclasses.replace(
+        _state(contributions=contributions, grants=grants, income=income),
+        education_monthly_cost=cost,
+    )
+    new_state, result = resp.education_draw(state)
+    return new_state, result
+
+
+def test_education_draw_guide_example_with_losses_pays_the_fair_market_value() -> None:
+    # Guide s.10.6.4: accumulated income $0, BCTESG $880 + CLB $450 (pooled here as
+    # grants = 1,330), CESG $0, FMV $970, EAP requested $1,600. The guide's example does
+    # not state contributions, so they are taken as 0 here. The engine's income is then
+    # 970 - 0 - 1,330 = -360. The EAP is the FMV, $970; FMV is then $0.
+    new_state, result = _draw(0.0, 1330.0, -360.0, 1600.0)
+    np.testing.assert_allclose(result.gross, [970.0])
+    np.testing.assert_allclose(result.shortfall, [630.0])  # 1,600 - 970
+    np.testing.assert_allclose(new_state.grants, [360.0])  # 1,330 - 970
+    np.testing.assert_allclose(new_state.income, [-360.0])
+    np.testing.assert_allclose(new_state.contributions, [0.0])
+    # FMV is then 0 + 360 - 360 = 0: nothing is left to repay.
+    _, to_cash_free, accumulated, grants_repaid = resp.wind_up(new_state)
+    np.testing.assert_allclose(to_cash_free, [0.0])
+    np.testing.assert_allclose(accumulated, [0.0])
+    np.testing.assert_allclose(grants_repaid, [0.0])
+
+
+def test_education_draw_with_a_loss_larger_than_contributions_draws_the_book_grant() -> None:
+    # contributions 100, grants 500, income -300: value 300. The cost 300 is all
+    # drawn from grants (book balance 500, guide s.10.6.4): grants 500 - 300 = 200.
+    # Charging the whole loss to the grant would draw only 500 - 300 = 200 of it.
+    new_state, result = _draw(100.0, 500.0, -300.0, 300.0)
+    np.testing.assert_allclose(result.gross, [300.0])
+    np.testing.assert_allclose(result.shortfall, [0.0])
+    np.testing.assert_allclose(new_state.grants, [200.0])
+    np.testing.assert_allclose(new_state.contributions, [100.0])
+    np.testing.assert_allclose(new_state.income, [-300.0])
+
+
+def test_education_draw_with_a_small_loss_crosses_from_grant_into_contributions() -> None:
+    # contributions 1,000, grants 300, income -50, cost 500: grant 300 is drawn
+    # first, the other 500 - 300 = 200 comes from contributions: 1,000 - 200 = 800.
+    new_state, result = _draw(1000.0, 300.0, -50.0, 500.0)
+    np.testing.assert_allclose(result.gross, [500.0])
+    np.testing.assert_allclose(result.tax_free, [500.0])
+    np.testing.assert_allclose(result.fully_taxable, [0.0])
+    np.testing.assert_allclose(result.shortfall, [0.0])
+    np.testing.assert_allclose(new_state.grants, [0.0])
+    np.testing.assert_allclose(new_state.contributions, [800.0])
+    np.testing.assert_allclose(new_state.income, [-50.0])
+
+
+def test_education_draw_with_zero_income_crosses_from_grant_into_contributions() -> None:
+    # Same as above with income exactly 0: grant 300, then 500 - 300 = 200 of
+    # contributions: 1,000 - 200 = 800.
+    new_state, result = _draw(1000.0, 300.0, 0.0, 500.0)
+    np.testing.assert_allclose(result.gross, [500.0])
+    np.testing.assert_allclose(result.tax_free, [500.0])
+    np.testing.assert_allclose(result.fully_taxable, [0.0])
+    np.testing.assert_allclose(result.shortfall, [0.0])
+    np.testing.assert_allclose(new_state.grants, [0.0])
+    np.testing.assert_allclose(new_state.contributions, [800.0])
+    np.testing.assert_allclose(new_state.income, [0.0])
+
+
+def test_education_draw_and_wind_up_agree_with_the_guides_contribution_withdrawal_limit() -> None:
+    # Guide s.3.5.12.4: FMV $2,600, contributions $2,500, CESG $1,000 + CLB $600
+    # (pooled as grants = 1,600): the engine's income is 2,600 - 2,500 - 1,600 = -1,500.
+    # The guide's example is the wind-up, (b): contributions are returned after all
+    # incentives are repaid, so only 2,600 - 1,600 = 1,000 can be returned.
+    state = _state(contributions=2500.0, grants=1600.0, income=-1500.0)
+    # (a) Our draw on those balances, not the guide's example: paying the whole 2,600
+    # takes the 1,600 grant and 1,000 of contributions, leaving 1,500 of contributions.
+    paid_state, result = _draw(2500.0, 1600.0, -1500.0, 2600.0)
+    np.testing.assert_allclose(result.gross, [2600.0])
+    np.testing.assert_allclose(result.shortfall, [0.0])
+    np.testing.assert_allclose(paid_state.grants, [0.0])
+    np.testing.assert_allclose(paid_state.contributions, [1500.0])
+    np.testing.assert_allclose(paid_state.income, [-1500.0])
+    # (b) Winding up repays all 1,600 of incentives and returns 1,000 to cash.
+    _, to_cash_free, accumulated, grants_repaid = resp.wind_up(state)
+    np.testing.assert_allclose(grants_repaid, [1600.0])
+    np.testing.assert_allclose(to_cash_free, [1000.0])
+    np.testing.assert_allclose(accumulated, [0.0])
+
+
+def _guide_education_draw(c, g, v, cost):
+    """One path of the guide's accounts: contributions c, incentives g, FMV v.
+
+    Losses and the split are the guide's (s.10.6.1.2, s.10.6.4). The order is the
+    engine's choice (L31): an education assistance payment first, contributions for the
+    rest. Returns the new (c, g, v). No engine code is called.
+    """
+    e = max(v - c - g, 0.0)
+    pay = min(cost, v)
+    available = e + g
+    eap = min(pay, available)
+    grant_part = eap * g / available if available > 0 else 0.0
+    contribution_part = pay - eap
+    return c - contribution_part, g - grant_part, v - pay
+
+
+def _arrays_state(c, g, income, cost: float) -> RespState:
+    n = len(c)
+    return dataclasses.replace(
+        _state(),
+        contributions=np.array(c, dtype=np.float64),
+        grants=np.array(g, dtype=np.float64),
+        income=np.array(income, dtype=np.float64),
+        contributions_lifetime=np.zeros(n),
+        grants_lifetime=np.zeros(n),
+        grant_room=np.zeros(n),
+        grant_received_ytd=np.zeros(n),
+        contributed_ytd=np.zeros(n),
+        education_monthly_cost=cost,
+        wound_up=np.zeros(n, dtype=bool),
+    )
+
+
+def _assert_matches_the_guide(state: RespState, c, g, v) -> None:
+    np.testing.assert_allclose(state.contributions, c, rtol=0, atol=1e-6)
+    np.testing.assert_allclose(state.grants, g, rtol=0, atol=1e-6)
+    np.testing.assert_allclose(
+        state.contributions + state.grants + state.income, v, rtol=0, atol=1e-6
+    )
+
+
+def _assert_contribution_withdrawal_within_the_guide_limit(
+    before: RespState, after: RespState
+) -> None:
+    # Guide s.3.5.12.4 limits a contribution withdrawal to FMV less the incentives left.
+    value_before = before.contributions + before.grants + before.income
+    drawn_c = before.contributions - after.contributions
+    drawn_g = before.grants - after.grants
+    drawn_income = before.income - after.income
+    limit = np.clip(value_before - drawn_g - drawn_income - after.grants, 0, None)
+    assert np.all(drawn_c <= np.minimum(before.contributions, limit) + 1e-6)
+
+
+def test_education_draw_matches_the_guides_notional_accounts_on_a_seeded_corpus() -> None:
+    rng = np.random.default_rng(135)
+    n = 4000
+    c = rng.uniform(0, 1000, n)
+    g = rng.uniform(0, 1000, n)
+    v = rng.uniform(0, 3000, n)
+    # Edge paths: row 0 has C = 0; row 1 has G = 0; row 2 has V = 0; row 3 has V = C + G
+    # exactly (income 0); row 4 has V < G; row 5 has C = G = V = 0; row 6 has G = 0 with
+    # a loss.
+    c[0], g[0], v[0] = 0.0, 400.0, 900.0
+    c[1], g[1], v[1] = 400.0, 0.0, 900.0
+    c[2], g[2], v[2] = 400.0, 300.0, 0.0
+    c[3], g[3], v[3] = 400.0, 300.0, 700.0
+    assert v[3] - c[3] - g[3] == 0.0
+    v[4] = g[4] * 0.5
+    c[5], g[5], v[5] = 0.0, 0.0, 0.0
+    c[6], g[6], v[6] = 400.0, 0.0, 250.0
+    # Not vacuous: the corpus holds losses, value below the grant, and gains.
+    assert np.sum(v - c - g < 0) > 100
+    assert np.sum(v < g) > 100
+    assert np.sum(v - c - g > 0) > 100
+
+    # The education cost is one number per plan, so run the corpus at several costs.
+    costs = [0.0, 2500.0, *rng.uniform(0, 2500, 30)]
+    for cost in costs:
+        expected = np.array(
+            [_guide_education_draw(*row, cost) for row in zip(c, g, v, strict=True)]
+        )
+        before = _arrays_state(c, g, v - c - g, float(cost))
+        new_state, result = resp.education_draw(before)
+        _assert_matches_the_guide(new_state, expected[:, 0], expected[:, 1], expected[:, 2])
+        _assert_contribution_withdrawal_within_the_guide_limit(before, new_state)
+        np.testing.assert_allclose(result.gross, np.minimum(cost, v), rtol=0, atol=1e-6)
+        np.testing.assert_allclose(result.shortfall, cost - np.minimum(cost, v), rtol=0, atol=1e-6)
+
+
+def test_education_draw_matches_the_guides_notional_accounts_over_48_months() -> None:
+    rng = np.random.default_rng(1350)
+    n = 2000
+    c = rng.uniform(0, 1000, n)
+    g = rng.uniform(0, 1000, n)
+    v = c + g + rng.uniform(-400, 600, n)
+    v = np.clip(v, 0, None)
+    cost = 20.0
+    inflation = 0.02  # synthetic inflation rate, not a real parameter
+    state = _arrays_state(c, g, v - c - g, cost)
+    losses = below_grant = gains = 0
+    for month in range(48):
+        if month in (12, 24, 36):
+            # January erosion: contributions and grants shrink, value is unchanged.
+            state = resp.erode_nominal(state, inflation)
+            c, g = c / (1 + inflation), g / (1 + inflation)
+        r = np.clip(rng.normal(0.0, 0.12, n), -0.6, 0.6)
+        state = resp.grow(state, r)
+        v = v * (1.0 + r)  # the guide's FMV, grown by the same return
+        if month >= 24:
+            live = v > 1
+            losses += int(np.sum(live & (g > 1) & (v - c - g < -1)))
+            below_grant += int(np.sum(live & (v < g)))
+            gains += int(np.sum(live & (v - c - g > 1)))
+        before = state
+        state, _ = resp.education_draw(state)
+        stepped = np.array([_guide_education_draw(*row, cost) for row in zip(c, g, v, strict=True)])
+        c, g, v = stepped[:, 0], stepped[:, 1], stepped[:, 2]
+        _assert_matches_the_guide(state, c, g, v)
+        _assert_contribution_withdrawal_within_the_guide_limit(before, state)
+    assert losses > 1000
+    assert below_grant > 1000
+    assert gains > 1000
+
+
 def test_wind_up_conserves_dollars_including_a_path_with_negative_income() -> None:
     # Path 0: an ordinary year, positive income. Path 1: a loss year, but the
     # plan's total value stays well above the grant balance, so the
