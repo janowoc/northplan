@@ -10,17 +10,18 @@ figure appears in a scenario file and no household figure appears in a
 parameter file.
 
 ``schema`` says what a well-formed scenario is; ``load`` turns a file into one.
-``start_ages`` refuses a CPP or OAS start age, or a RRIF conversion age, the
-scenario's parameter year does not allow. ``lifespan`` refuses a scenario the
-parameter year's life table cannot represent, either for one person past the
-terminal age or for a household no one in which can be alive at the run's first
-December close. ``locked_in`` refuses a LIF stated for someone below the
-unlocking age, and a locked-in account whose jurisdiction has no parameter
-file. It also refuses a couple in which one person's LIRA holds a balance and
-names a jurisdiction other than the one the other person states for a LIRA or a
-LIF. ``ceiling_bracket`` refuses a withdrawal
-``taxable_ceiling_bracket`` with no federal bracket edge at that index in the
-parameter year. Building engine state from a scenario lives in
+``province`` refuses a province of residence with no parameter file in the
+scenario's parameter year. ``start_ages`` refuses a CPP or OAS start age, or a
+RRIF conversion age, the scenario's parameter year does not allow.
+``lifespan`` refuses a scenario the parameter year's life table cannot
+represent, either for one person past the terminal age or for a household no one
+in which can be alive at the run's first December close. ``locked_in`` refuses
+a LIF stated for someone below the unlocking age, and a locked-in account whose
+jurisdiction has no parameter file. It also refuses a couple in which one
+person's LIRA holds a balance and names a jurisdiction other than the one the
+other person states for a LIRA or a LIF. ``ceiling_bracket`` refuses a
+withdrawal ``taxable_ceiling_bracket`` with no federal bracket edge at that
+index in the parameter year. Building engine state from a scenario lives in
 ``engine/core/build.py``, not here — this package hands out no NumPy arrays.
 
 Names ending in ``Spec`` are the deliberate exceptions to plain naming: they
@@ -49,6 +50,10 @@ from engine.scenario.locked_in import (
     LockedInAgeError,
     LockedInJurisdictionError,
     check_locked_in,
+)
+from engine.scenario.province import (
+    ProvinceNotFiledError,
+    check_province,
 )
 from engine.scenario.schema import (
     CONTRIBUTION_KINDS,
@@ -118,6 +123,7 @@ __all__ = [
     "OasEntitlement",
     "Person",
     "PolicySpec",
+    "ProvinceNotFiledError",
     "Resp",
     "RrifAccount",
     "RrifConversion",
@@ -135,6 +141,7 @@ __all__ = [
     "check_ceiling_bracket",
     "check_lifespan",
     "check_locked_in",
+    "check_province",
     "check_start_ages",
     "load_scenario",
     "resolve_policy_path",

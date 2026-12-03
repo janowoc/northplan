@@ -128,7 +128,7 @@ Every province and territory levies its own income tax on the **same taxable inc
 3. Its own **dividend tax credit rates** (§4.2) — the federal gross-up is common, the provincial credit is not.
 4. Frequently a **low-income tax reduction** that wipes out provincial tax below some income (BC, ON, NB, NS, PEI, NL, MB, SK all have one in some form) — relevant for low-income retirees and for students receiving RESP payments.
 
-The engine should treat a jurisdiction as: `brackets[]`, `bpa`, `credit_rate`, `age_amount + threshold`, `pension_amount`, `dividend_credit_rates`, `indexation_factor`, plus a small set of *jurisdiction-specific hooks* for the exceptions below. An unrecognised province code stops the run (L1) — never a fallback to another province, and never zero provincial tax.
+The engine should treat a jurisdiction as: `brackets[]`, `bpa`, `credit_rate`, `age_amount + threshold`, `pension_amount`, `dividend_credit_rates`, `indexation_factor`, plus a small set of *jurisdiction-specific hooks* for the exceptions below. An unrecognised province code is refused at load (L1) — never a fallback to another province, and never zero provincial tax.
 
 **2026 indexation factors 🔄** (from CRA T4032 tables / KPMG): federal 2.0%; Ontario 1.9%; Quebec 2.05%; Alberta 2.0% (capped); BC 2.2%; SK, NB, YT, NT, NU 2.0%; **Manitoba 0% (paused)**; NS, PEI, NL follow their own CPI. **No province changed a top rate for 2026.**
 

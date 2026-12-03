@@ -25,7 +25,8 @@ which source to check, never what the answer is.
   with the tax file and `pbsa` is clearer, but the scenario schema admits only
   two-letter codes (`JurisdictionCode`), so either the code is two letters, and
   so also accepted by the schema as a province code, or the pattern changes,
-  and with it the list of available codes in `engine/scenario/locked_in.py`.
+  and with it the list of available codes, `filed_codes` in
+  `engine/scenario/province.py`.
 - **The Alberta LIF greater-of rule.** `ab.yaml` records the flag. Modelling
   it needs the prior year's investment earnings carried per account, credited
   growth only, not closing minus opening. See L27.

@@ -131,7 +131,7 @@ investment_income:
 # province is right until it is silently wrong.
 #
 # Federally regulated pensions are a jurisdiction of their own and have no file
-# here. A household holding one stops the run rather than borrowing a
+# here. A household holding one is refused at load rather than borrowing a
 # province's table.
 # ---------------------------------------------------------------------------
 

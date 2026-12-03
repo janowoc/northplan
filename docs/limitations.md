@@ -25,8 +25,10 @@ The direction of error is given from the household's point of view:
 **L1. Province.** In reality thirteen jurisdictions levy personal income tax,
 several with structures Alberta lacks (Ontario's surtax and health premium,
 Quebec's separate return, Manitoba's frozen brackets). We model Alberta
-residents only; any other province code stops the run. Lives in
-`params/2026/ab.yaml`, `engine/tax/provincial.py`. Adding a province whose tax
+residents only: a scenario whose province of residence has no parameter file is
+refused at load, which today means every province and territory except Alberta.
+Lives in `params/2026/ab.yaml`, `engine/tax/provincial.py`,
+`engine/scenario/province.py::check_province`. Adding a province whose tax
 has the template's structure is a copy of `params/province-template.yaml` plus
 sourcing, with no new code. A province with a structure the template lacks,
 such as Ontario's surtax and health premium or Quebec's separate return, needs

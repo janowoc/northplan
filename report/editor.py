@@ -12,8 +12,8 @@ module's boundary is JSON data: dict, list, str, int, float, bool, None.
 
 Invariants:
     * :func:`parse` opens a mapping only for text that passes everything a run checks first,
-      start-age, lifespan and ceiling-bracket refusals included, and whose mapping keys are all
-      text (an ``!!omap`` or ``!!pairs`` key aside).
+      the load checks' refusals included, and whose mapping keys are all text (an ``!!omap``
+      or ``!!pairs`` key aside).
     * :func:`check` validates YAML, never the mapping: the text :func:`emit` writes for it,
       then, when that passes, the text :func:`emit` writes for the mapping :func:`parse` would
       open from that text. No errors means exactly the returned text passes everything a run

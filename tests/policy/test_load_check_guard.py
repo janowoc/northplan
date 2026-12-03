@@ -101,6 +101,13 @@ def test_every_route_into_a_build_is_checked(scenario, route) -> None:
         route(_with_cpp_in_pay(scenario))
 
 
+def test_a_province_refusal_fails_the_test(scenario) -> None:
+    household = scenario.household.model_copy(update={"province": "bc"})
+    unfiled = scenario.model_copy(update={"household": household})
+    with pytest.raises(pytest.fail.Exception, match="ProvinceNotFiledError"):
+        build_initial_state(unfiled, n_paths=1)
+
+
 def test_a_start_age_refusal_fails_the_test(scenario) -> None:
     with pytest.raises(pytest.fail.Exception, match="unchecked_scenario") as failure:
         build_initial_state(_with_cpp_in_pay(scenario), n_paths=1)

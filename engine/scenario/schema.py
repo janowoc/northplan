@@ -206,7 +206,9 @@ JURISDICTION_CODE_PATTERN: Final[str] = r"^[a-z]{2}$"
 #: A two-letter jurisdiction code, e.g. ``"ab"``. Lower case, so that the
 #: string can be handed to ``ParamYear.province`` and reach a file name
 #: unchanged. Which codes actually have a parameter file is not checked here;
-#: the loader stops on the ones that do not (limitations.md L1, L3).
+#: the load checks in ``engine/scenario/province.py`` and
+#: ``engine/scenario/locked_in.py`` refuse the ones that do not
+#: (limitations.md L1, L3).
 JurisdictionCode = Annotated[str, Field(pattern=JURISDICTION_CODE_PATTERN)]
 
 

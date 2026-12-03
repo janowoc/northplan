@@ -37,13 +37,12 @@ mistake and raises ``ValueError``, as in
 
 from __future__ import annotations
 
-import re
-
 from engine.accounts.lira import withdrawals_permitted
 from engine.core.timeline import age_at_start_of_year
 from engine.params.loader import ParamFileMissingError, ParamYear
 from engine.scenario.load import ScenarioError
-from engine.scenario.schema import JURISDICTION_CODE_PATTERN, Scenario
+from engine.scenario.province import filed_codes
+from engine.scenario.schema import Scenario
 
 __all__ = ["LockedInAgeError", "LockedInJurisdictionError", "check_locked_in"]
 
@@ -126,9 +125,7 @@ def check_locked_in(scenario: Scenario, params: ParamYear) -> None:
             try:
                 jurisdiction = params.jurisdiction(code)
             except ParamFileMissingError as error:
-                available = ", ".join(
-                    name for name in params.names() if re.fullmatch(JURISDICTION_CODE_PATTERN, name)
-                )
+                available = ", ".join(filed_codes(params))
                 raise LockedInJurisdictionError(
                     f"household.persons: {person.id!r} states accounts.{kind}.jurisdiction "
                     f"{code!r}, which has no parameter file for tax year {params.year} in "

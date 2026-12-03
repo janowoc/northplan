@@ -61,6 +61,7 @@ from engine.scenario import (
     LifespanNotRepresentableError,
     LockedInAgeError,
     PolicySpec,
+    ProvinceNotFiledError,
     Scenario,
     ScenarioError,
     StartAgeNotAllowedError,
@@ -768,10 +769,41 @@ def test_check_scenario_refuses_a_parameter_year_for_another_year() -> None:
 
     scenario = Scenario.model_validate(_values(EXAMPLE))
     with pytest.raises(
-        ValueError, match=re.escape("check_start_ages: params is for tax year 2027")
+        ValueError, match=re.escape("check_province: params is for tax year 2027")
     ) as excinfo:
         check_scenario(scenario, paths=None, load_params=wrong_year)
     assert type(excinfo.value) is ValueError
+
+
+def _unfiled_province() -> dict[str, Any]:
+    values = _values(EXAMPLE)
+    values["household"]["province"] = "bc"
+    return values
+
+
+def test_check_scenario_refuses_an_unfiled_province() -> None:
+    scenario = Scenario.model_validate(_unfiled_province())
+    with pytest.raises(ProvinceNotFiledError, match=re.escape("'bc'")):
+        check_scenario(scenario, paths=None, load_params=load_year)
+
+
+def test_prepare_run_refuses_an_unfiled_province() -> None:
+    scenario = Scenario.model_validate(_unfiled_province())
+    with pytest.raises(ProvinceNotFiledError, match=re.escape("'bc'")):
+        prepare_run(scenario)
+
+
+def test_check_scenario_runs_the_province_before_the_start_ages() -> None:
+    values = _unfiled_province()
+    values["grid"] = {"elections.cpp_start_age_years.a": [50, 65]}
+
+    live = _values(EXAMPLE)
+    live["grid"] = values["grid"]
+    with pytest.raises(StartAgeNotAllowedError, match=re.escape("cpp_start_age_years.a=50")):
+        check_scenario(Scenario.model_validate(live), paths=None, load_params=load_year)
+
+    with pytest.raises(ProvinceNotFiledError):
+        check_scenario(Scenario.model_validate(values), paths=None, load_params=load_year)
 
 
 def test_check_scenario_refuses_a_start_age_the_year_does_not_allow() -> None:

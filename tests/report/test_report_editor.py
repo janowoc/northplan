@@ -591,6 +591,14 @@ def test_check_refuses_a_ceiling_bracket_past_the_last_edge() -> None:
     assert "no federal bracket edge has this index" in error["message"]
 
 
+def test_check_refuses_an_unfiled_province() -> None:
+    m = example()
+    m["household"]["province"] = "bc"
+    (error,) = check_errors(m)
+    assert error["loc"] == []
+    assert error["message"].startswith("household.province: 'bc' has no parameter file")
+
+
 def test_check_refuses_a_start_year_without_parameters() -> None:
     m = example()
     m["start_year"] = 2040

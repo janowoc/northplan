@@ -591,6 +591,12 @@ class TestUnprocessable:
             "withdrawal.taxable_ceiling_bracket: no federal bracket edge has this index." in detail
         )
 
+    def test_an_unfiled_province(self, client: TestClient) -> None:
+        old = "province: ab "
+        assert example_text().count(old) == 1
+        detail = self.refused(client, example_text().replace(old, "province: bc "))
+        assert "household.province: 'bc' has no parameter file" in detail
+
 
 class TestCheckOrder:
     """Unknown parameter, then paths with deterministic, then Content-Type, then body."""

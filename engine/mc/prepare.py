@@ -7,7 +7,8 @@
 :class:`~engine.scenario.schema.Scenario` into a :class:`PreparedRun`: it runs
 :func:`check_scenario`, which checks the run's size, expands the grid, loads the
 parameter year and runs the load-time guards
-(:func:`~engine.scenario.start_ages.check_start_ages`,
+(:func:`~engine.scenario.province.check_province`,
+:func:`~engine.scenario.start_ages.check_start_ages`,
 :func:`~engine.scenario.lifespan.check_lifespan`,
 :func:`~engine.scenario.locked_in.check_locked_in`, and
 :func:`~engine.scenario.ceiling_bracket.check_ceiling_bracket`) on the
@@ -57,6 +58,7 @@ from engine.scenario.ceiling_bracket import check_ceiling_bracket
 from engine.scenario.lifespan import check_lifespan
 from engine.scenario.load import ScenarioError
 from engine.scenario.locked_in import check_locked_in
+from engine.scenario.province import check_province
 from engine.scenario.schema import PolicySpec, Scenario
 from engine.scenario.start_ages import check_start_ages
 
@@ -117,9 +119,9 @@ def check_scenario(
     """Check a scenario as :func:`prepare_run` does, before anything is built.
 
     Raises on the first failure, in this order: the run's size, before the grid is
-    expanded; the grid's expansion; ``load_params``; the start ages; the lifespan; the
-    locked-in accounts; the ceiling bracket. A guard's lookups in the parameter year, and
-    its check of that year against ``start_year``, fail within the guard's own step.
+    expanded; the grid's expansion; ``load_params``; the province; the start ages; the
+    lifespan; the locked-in accounts; the ceiling bracket. A guard's lookups in the parameter
+    year, and its check of that year against ``start_year``, fail within the guard's own step.
 
     Args:
         scenario: The scenario as loaded (grid may be non-empty).
@@ -144,6 +146,8 @@ def check_scenario(
         engine.params.loader.ParamError: A subclass, from ``load_params`` when it is
             ``load_year`` or wraps it, or from a guard's lookup in the parameter year it
             returned; any other loader's exception passes through.
+        engine.scenario.province.ProvinceNotFiledError: A province of residence with no
+            parameter file in the year.
         engine.scenario.start_ages.StartAgeNotAllowedError: A CPP, OAS, or RRIF
             conversion age the parameter year does not allow.
         engine.scenario.lifespan.LifespanNotRepresentableError: A person or household
@@ -179,6 +183,7 @@ def check_scenario(
 
     expanded = expand_grid(scenario)
     params = load_params(expanded.start_year)
+    check_province(expanded, params)
     check_start_ages(expanded, params)
     check_lifespan(expanded, params)
     check_locked_in(expanded, params)
@@ -218,6 +223,8 @@ def prepare_run(
             schema refuses.
         engine.params.loader.ParamError: A subclass, from ``load_year`` or from a
             lookup in the parameter year it loaded.
+        engine.scenario.province.ProvinceNotFiledError: A province of residence with no
+            parameter file in the year.
         engine.scenario.start_ages.StartAgeNotAllowedError: A CPP, OAS, or
             RRIF conversion age the parameter year does not allow, including
             a CPP or OAS pension in pay for someone too young to receive it.

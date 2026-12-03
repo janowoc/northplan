@@ -17,6 +17,7 @@ turns the guard off for every test after it; one that patches it through the
 
 :func:`_checked_select` runs what ``prepare_run`` runs on the scenario:
 :func:`~engine.policy.build.expand_grid`, the parameter year for ``start_year``,
+:func:`~engine.scenario.province.check_province`,
 :func:`~engine.scenario.start_ages.check_start_ages`,
 :func:`~engine.scenario.lifespan.check_lifespan`,
 :func:`~engine.scenario.locked_in.check_locked_in`, then
@@ -58,6 +59,7 @@ from engine.scenario.ceiling_bracket import check_ceiling_bracket
 from engine.scenario.lifespan import check_lifespan
 from engine.scenario.load import ScenarioError
 from engine.scenario.locked_in import check_locked_in
+from engine.scenario.province import check_province
 from engine.scenario.schema import PolicySpec, Scenario
 from engine.scenario.start_ages import check_start_ages
 
@@ -91,6 +93,7 @@ def _checked_select(scenario: Scenario, policy: PolicySpec | None) -> PolicySpec
     try:
         expanded = expand_grid(scenario)
         params = _param_year(expanded.start_year)
+        check_province(expanded, params)
         check_start_ages(expanded, params)
         check_lifespan(expanded, params)
         check_locked_in(expanded, params)

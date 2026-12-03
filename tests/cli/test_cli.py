@@ -938,6 +938,11 @@ class TestScenarioRefusals:
             "withdrawal.taxable_ceiling_bracket: no federal bracket edge has this index." in stderr
         )
 
+    def test_unfiled_province(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+        path = mutated(tmp_path, ("province: ab ", "province: bc "))
+        stderr = self.check_exit([str(path)], tmp_path, capsys, 2)
+        assert "household.province: 'bc' has no parameter file" in stderr
+
     def test_grid_value_the_schema_refuses(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
