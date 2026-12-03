@@ -13,7 +13,8 @@ requires-python = ">=3.12"
 
 dependencies = [
     "numpy>=2.0",
-    "pyyaml>=6.0",
+    # 6.0.4 resolves merge keys wrongly: https://github.com/yaml/pyyaml/issues/1013
+    "pyyaml>=6.0,!=6.0.4",
     "pydantic>=2.7",
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",

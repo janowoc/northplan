@@ -1033,6 +1033,59 @@ def test_parse_yaml_matches_safe_load_on_random_merges() -> None:
     assert compared >= 1_000
 
 
+@pytest.mark.parametrize(
+    ("spelling", "key"),
+    [
+        pytest.param("alpha_long_key", "alpha_long_key", id="long text key"),
+        pytest.param("y", "y", id="one-character key"),
+        pytest.param("1234", 1234, id="integer key"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("template", "expected"),
+    [
+        pytest.param(
+            "a: &a {@K@: A}\nb: &b {@K@: B}\nm: {<<: [*a, *b]}\n",
+            "A",
+            id="merge list",
+        ),
+        pytest.param(
+            "a: &a {@K@: A}\nb: &b {@K@: B}\nm: {<<: [*b, *a]}\n",
+            "B",
+            id="merge list reversed",
+        ),
+        pytest.param("m: {<<: [{@K@: A}, {@K@: B}]}\n", "A", id="inline merge list"),
+        pytest.param(
+            "a: &a {@K@: A}\nb: &b {@K@: B}\nc: &c {@K@: C}\nm: {<<: [*a, *b, *c]}\n",
+            "A",
+            id="three sources",
+        ),
+        pytest.param(
+            "a: &a {@K@: A}\nb: &b {@K@: B}\nm: {<<: [*a, *b], @K@: M}\n",
+            "M",
+            id="own key over the merge",
+        ),
+        pytest.param(
+            "a: &a {@K@: A}\nb: &b {<<: *a, @K@: B}\nm: {<<: *b}\n",
+            "B",
+            id="a source's own key over its merge",
+        ),
+    ],
+)
+def test_parse_yaml_gives_an_earlier_merge_source_precedence_whatever_the_key(
+    template: str, expected: str, spelling: str, key: object
+) -> None:
+    """Literal expectations from https://yaml.org/type/merge.html, not from ``safe_load``.
+
+    It says a merged pair is inserted "unless the key already exists in it", and "Keys in
+    mapping nodes earlier in the sequence override keys specified in later mapping nodes."
+    Under PyYAML 6.0.4 the later source in a merge list won for the two longer keys here
+    (https://github.com/yaml/pyyaml/issues/1013).
+    """
+    text = template.replace("@K@", spelling)
+    assert parse_yaml(text)["m"] == {key: expected}
+
+
 _REPO_ROOT: Final = Path(__file__).resolve().parents[2]
 
 
