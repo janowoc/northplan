@@ -150,27 +150,29 @@ lif:
   # MissingParameterError fires on a jurisdiction that simply has no such rule,
   # and the pressure is to invent one. Set `has_maximum: false` and omit the
   # table; leave `has_maximum` itself unset and the run stops, which is right.
-  has_maximum: true                  # PLACEHOLDER — unverified for Alberta
+  has_maximum: true                  # PLACEHOLDER — unverified
 
-  # The six rows below are nonsense standing in for the real table; they run
-  # 55..60 precisely because no real LIF table starts at 55. The real table
-  # needs a row for every age in the permitted range.
+  # The six rows below are nonsense standing in for the real table. Ages 11..16
+  # are made up, and chosen to look implausible. The real table needs a row for
+  # every age in the permitted range.
   maximum_factors:
     # Age at the START of the year -> factor applied to the 1 January balance.
     by_age:
-      55: 0.1111                     # PLACEHOLDER
-      56: 0.2222                     # PLACEHOLDER
-      57: 0.3333                     # PLACEHOLDER
-      58: 0.4444                     # PLACEHOLDER
-      59: 0.5555                     # PLACEHOLDER
-      60: 0.6666                     # PLACEHOLDER
-    terminal_age_years: 60           # PLACEHOLDER — this row applies to this age and every age above it
+      11: 0.1111                     # PLACEHOLDER
+      12: 0.2222                     # PLACEHOLDER
+      13: 0.3333                     # PLACEHOLDER
+      14: 0.4444                     # PLACEHOLDER
+      15: 0.5555                     # PLACEHOLDER
+      16: 0.6666                     # PLACEHOLDER
+    terminal_age_years: 16           # PLACEHOLDER — this row applies to this age and every age above it
 
-  # Some jurisdictions define the maximum as the GREATER of the factor result
-  # and the prior year's investment return. lif.maximum_withdrawal takes only
-  # the opening balance and the age, so if this is true for Alberta the
-  # signature is wrong. Verifying the flag is a lookup; changing the signature
-  # is a design decision.
+  # A jurisdiction may define the maximum as the GREATEST of the factor result
+  # and other limbs. Alberta's are the investment returns for the most recently
+  # completed year and the minimum amount for the year (AR 154/2014, s.123(a)).
+  # Set this true if the prior year's investment returns are one of the limbs,
+  # whatever the others are. No engine code reads the key:
+  # engine/accounts/lif.py::maximum_withdrawal applies the factor result only
+  # (docs/limitations.md L27).
   maximum_is_greater_of_factor_and_prior_year_return: false   # PLACEHOLDER — unverified
 
   # Unlocking. Withdrawals are barred before this age, which is what

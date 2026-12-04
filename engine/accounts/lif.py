@@ -88,9 +88,10 @@ def maximum_withdrawal(
     table: an age below the table's first row raises rather than
     extrapolating.
 
-    In reality Alberta's maximum is the greater of the factor result and the
-    prior year's investment return; this function applies the factor result
-    only and does not read the jurisdiction file's flag for that rule
+    This function applies the factor result only. A jurisdiction's rule may
+    take the greatest of it and other limbs, as Alberta's does; the other
+    limbs are not applied, and the jurisdiction file's flag
+    ``lif.maximum_is_greater_of_factor_and_prior_year_return`` is not read
     (``docs/limitations.md`` L27).
 
     Args:

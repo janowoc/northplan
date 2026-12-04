@@ -192,11 +192,13 @@ lif:
       89: 1.0000
     terminal_age_years: 89
 
-  # Some jurisdictions define the maximum as the GREATER of the factor result
-  # and the prior year's investment return. lif.maximum_withdrawal takes only
-  # the opening balance and the age, so if this is true for Alberta the
-  # signature is wrong. Verifying the flag is a lookup; changing the signature
-  # is a design decision.
+  # Alberta defines the maximum as the GREATEST of three limbs: the investment
+  # returns for the most recently completed year, the minimum amount for the
+  # year, and the factor result (Employment Pension Plans Regulation,
+  # AR 154/2014, s.123(a)). The key's name leaves out the minimum. No engine
+  # code reads the key: engine/accounts/lif.py::maximum_withdrawal applies the
+  # factor result only (docs/limitations.md L27).
+# 2026-12-03 https://kings-printer.alberta.ca/1266.cfm?page=2014_154.cfm&leg_type=Regs&isbncln=9780779854394&display=html
   maximum_is_greater_of_factor_and_prior_year_return: true
 
   # Unlocking. Withdrawals are barred before this age, which is what
