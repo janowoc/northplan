@@ -26,9 +26,10 @@
 
 # --- Benefit year -----------------------------------------------------------
 # Read by no module today. The OAS repayment does NOT use this block: it is a
-# line on the current year's return, assessed once at the December close on
-# that year's net income — which includes the OAS received in the same year —
-# and capped at that OAS (L23). OAS is paid gross every month.
+# line on the current year's return, assessed on that year's net income —
+# which includes the OAS received in the same year — at the December close or,
+# for the terminal return, in the month of the second death (L42), and capped
+# at that OAS (L23). OAS is paid gross every month.
 #
 # The block is here for a future GIS implementation, which genuinely is
 # assessed over a July-to-June benefit period against an earlier year's
@@ -97,10 +98,10 @@ pension:
       maximum_monthly: 827.17
 
 # --- Recovery tax (clawback) ------------------------------------------------
-# Threshold and rate are ANNUAL quantities, read at the December close by
-# engine/tax/combined.py::oas_repayment. Do not pre-divide: the repayment is
-# assessed once on the year's net income and is never withheld from a monthly
-# payment (L16, L23).
+# Threshold and rate are ANNUAL quantities, read when a year's return is
+# assessed (L23, L42), by engine/tax/combined.py::oas_repayment. Do not
+# pre-divide: the repayment is assessed once on the year's net income and is
+# never withheld from a monthly payment (L16, L23).
 # 2026-09-04 https://www.canada.ca/en/services/benefits/publicpensions/old-age-security/recovery-tax.html
 
 recovery_tax:

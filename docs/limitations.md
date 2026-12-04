@@ -164,9 +164,10 @@ converted to nominal dollars at 31 December of the year it falls in, by
 `(1 + inflation)` raised to the years
 from the start year's January. Direction: nominal spending and estates are
 overstated, by at most one year's inflation and about half of it on average;
-nominal tax is stated at its assessment date, the December close. Year-end
-balances are exact, and no simulated number changes. Lives in
-`report/tables.py`.
+nominal tax is stated at its assessment date, the December close. Real or
+nominal, the year table's tax leaves out the terminal tax, which is taken off
+the estate before any conversion (L42). Year-end balances are exact, and no
+simulated number changes. Lives in `report/tables.py`.
 
 **L7. Future legislated changes.** In reality the CPP enhancement phases in to
 2065 and the TFSA limit steps. We use the start year's parameters for every
@@ -300,10 +301,11 @@ Employment and DB pension income are withheld at an approximation of the
 payroll tables: the engine's own combined tax on twelve times the month's
 amount, divided by twelve. CPP and OAS are paid gross, which is the default in
 reality. The balance settles from cash in the filing month; a refund arrives
-the same way. Not modelled: instalments, and the July-to-June OAS recovery
-withholding, which is a refundable prepayment of the repayment assessed on the
-return. Lives in `engine/tax/withholding.py`, called from
-`engine/core/step.py`.
+the same way. Where the second death comes in or before that filing month, the
+estate settles them instead (L42). Not modelled: instalments, and the
+July-to-June OAS recovery withholding, which is a refundable prepayment of the
+repayment assessed on the return. Lives in `engine/tax/withholding.py`, called
+from `engine/core/step.py`.
 
 Three further approximations inside the payroll estimate, and they do not all
 run the same way. It is computed per income source, so a person with both
@@ -315,10 +317,12 @@ gross annualised income with no deductions of any kind — no RRSP deduction, no
 enhanced CPP contribution, no second-tier CPP contribution, since only the
 first-tier base contribution is derived and that one is a credit rather than a
 deduction: direction, over-withholds, the same way as the second and so adding
-to it rather than cancelling it. None of the three changes the assessment, and
-so none changes lifetime tax; all three change when the cash moves, which is
-what a policy reading the cash balance between the accrual month and the filing
-month sees.
+to it rather than cancelling it. None of the three changes how a year's income
+is assessed; all three change when the cash moves, which is what a policy
+reading the cash balance between the accrual month and the filing month sees.
+Through that, and through when the cash floor draws (L38), they can change what
+is withdrawn and in which year, and so the assessments and lifetime tax:
+direction, either way.
 
 **L56. Withholding on a RRIF or LIF minimum.** In reality withholding applies
 to the excess of a payment over the year's minimum amount (ITR 103(6); see
@@ -326,16 +330,26 @@ also ITA 153(1)(l), 146.3(1), CRA guide T4079), and the source gives no
 ordering within the year. We treat the year's **first** dollars as satisfying
 the minimum, so each later month's excess is banded separately rather than
 as one annual payment. Direction: splitting one payment into twelve lowers
-the band each falls in, so the model **under-withholds**; cash timing only,
-the December assessment is unchanged. Same family of error as L16. Lives in
+the band each falls in, so the model **under-withholds**. The withdrawals are
+assessed the same; the cash they leave until the filing month has the effects
+L16 describes. Same family of error as L16. Lives in
 `engine/accounts/rrif.py::withdraw` and `engine/accounts/lif.py::withdraw`.
 
-**L58. Withholding on the cash floor.** In reality every RRSP, RRIF and LIF
-withdrawal is withheld at source. When the step force-withdraws to restore
-negative cash to zero (L38), it withholds nothing: the withdrawal is income
-of the year, and its tax settles with the balance in the filing month.
-Direction: under-withholds; cash timing only, the December assessment is
-unchanged. Same family of error as L16. Lives in `engine/core/step.py`.
+**L58. Withholding on the cash floor.** In reality RRSP withdrawals, and RRIF
+and LIF withdrawals above the minimum (L56), are withheld at source. When the
+step force-withdraws to restore negative cash to zero (L38), it withholds
+nothing: the withdrawal is income of the year, and its tax is part of the
+year's assessment, settled in the following year's filing month or, where the
+second death comes in or before that month, by the estate (L42). In reality,
+where withholding applies, a withdrawal made to cover a shortfall must also
+cover the withholding on it, and so is larger than the shortfall; we withdraw
+the shortfall alone. Direction, where the floor draws from an RRSP or from a
+RRIF or LIF above the minimum: under-withholds, and leaves in the accounts the
+amount real withholding would have drawn, so registered income can move to a
+later year unless the second death comes later in the same year. The tax left
+unwithheld is owed at the following year's filing month and can force a further
+floor withdrawal then. Lifetime tax moves either way. Same family of error as
+L16. Lives in `engine/core/step.py`.
 
 **L17. Investment income detail.** Interest, eligible dividends, and capital
 gains are modelled with the inclusion rate, gross-up, and both dividend tax
@@ -394,8 +408,10 @@ OAS for anyone who does not. Lives in `params/2026/oas.yaml`.
 
 **L23. OAS repayment.** Assessed at the December close on the current year's net
 income before the repayment (line 23400), capped at the OAS received that year,
-and settled with the balance owing. See L16 for the withholding that is not
-modelled. Lives in `engine/tax/combined.py::oas_repayment`.
+and settled with the balance owing. On the terminal return it is assessed in
+the month of the second death instead, and comes out of the estate, which is
+floored at zero (L42). See L16 for the withholding that is not modelled. Lives
+in `engine/tax/combined.py::oas_repayment`.
 
 **L24. OAS never decreases.** In reality a quarterly adjustment is floored at
 zero. Under constant real modelling the rule has no effect and is not coded.
@@ -563,9 +579,11 @@ withholds exactly the special tax the return assesses on the payment (T1172):
 `aip.penalty_rate` in `params/2026/resp.yaml`, 20%, of the accumulated income.
 It is remitted in the wind-up month for the person the income is credited to
 (L41). Direction: unknown, because the real withholding may be higher or lower
-than the special tax. Cash timing only: the December assessment and lifetime
-tax are unchanged. Same family of error as L16, but unlike L16 its sign cannot
-be stated. Lives in `engine/core/step.py::_phase8_transfers`.
+than the special tax. The special tax assessed is unchanged; the cash the
+wind-up leaves until the filing month has the effects L16 describes. Same
+family of error as L16, but unlike each approximation L16 gives a direction
+for, the sign of its withholding error cannot be stated. Lives in
+`engine/core/step.py::_phase8_transfers`.
 
 **L33. Grants.** The basic grant with carry-forward room, the annual and
 lifetime caps, the enhanced tier on household net income from two years
@@ -697,6 +715,12 @@ income with that year's income, taxed as a single person — every person is
 assessed alone on the terminal return, never split, even in a household of two.
 In reality, where both die in the same year, the two final returns may still
 split; we split nothing that year. Direction: conservative.
+
+The terminal return is assessed in the month of the second death, not at the
+December close, on that year's income so far and the amounts above, and includes
+the OAS repayment (L23). Tax withheld that year, and any refund still
+outstanding, are credited to the estate. That year's December close then
+assesses nothing on the path.
 
 The whole registered balance enters net income as an amount deemed received at
 death, never as pension income, so no part of it earns the pension income amount

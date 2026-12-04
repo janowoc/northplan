@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: 2026 Jan Owoc
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-# target: the OAS recovery tax for the year, assessed at the December close
-# on THIS calendar year's net income (L23), capped at the OAS received in the
-# same year. net_income_before_repayment is the figure the return already
+# target: the OAS recovery tax for the year, assessed on THIS calendar year's
+# net income (L23), capped at the OAS received in the same year.
+# net_income_before_repayment is the figure the return already
 # includes that OAS in.
 
 # min(0.15 * max(0, net_income - threshold), oas_received)

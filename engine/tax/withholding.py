@@ -6,7 +6,9 @@
 Withholding is remitted monthly into ``IncomeLedger.remitted``, reconciled
 against ``engine.tax.combined.household_assessment`` at the December close,
 and settled — the balance owing or a refund — in the filing month (L16).
-Nothing here is an assessment.
+At the second death, that year's withholding is reconciled against the terminal
+return instead, and any balance or refund still outstanding is settled by the
+estate, which is floored at zero (L42). Nothing here is an assessment.
 
 Everything here is deliberately an approximation: :func:`registered_withholding`
 of the CRA lump-sum withdrawal table, and :func:`payroll_withholding_monthly`
@@ -161,7 +163,8 @@ def payroll_withholding_monthly(
     contributions (see the two private helpers above) earn their credits;
     non-employment income earns neither. The estimate never carries the
     pension income amount, which over-withholds slightly on a DB pension —
-    cash timing only, reconciled at the December close (L16).
+    reconciled on the year's return, though the cash it holds back meanwhile can
+    change later withdrawals (L16).
 
     Args:
         monthly_amount: This month's gross amount, real dollars, ``(n_paths,)``

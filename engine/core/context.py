@@ -126,8 +126,8 @@ class PersonInflows:
         ei_premiums: This month's EI premium, deducted from employment.
         cpp: This person's **own** CPP paid this month (excludes the survivor
             increment).
-        oas: Gross OAS paid this month, before any repayment (assessed at the
-            December close, not deducted here).
+        oas: Gross OAS paid this month, before any repayment (assessed on the
+            year's return, not deducted here).
         db_pension: Every defined-benefit pension this person receives in their own
             right, including any bridge, summed (excludes a survivor share).
         cpp_survivor: The CPP survivor increment this person receives this month,

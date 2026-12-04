@@ -88,7 +88,11 @@ Scope of the first version: Alberta residents, no GIS, no Quebec. See
    and outflows before it decides what to move between cash and the other
    accounts, so it never has to guess this month's income. Tax is assessed at
    the December close on the current year's income, withholding is remitted
-   monthly, and the balance settles from cash in the filing month.
+   monthly, and the balance settles from cash in the filing month. The
+   terminal return at the second death is assessed in the month of that death
+   instead. The estate settles that return's tax, net of the year's
+   withholding, along with any balance or refund still outstanding, and is
+   floored at zero (`docs/limitations.md` L42).
 8. **Stochastic mortality.** A period life table per sex gives an annual
    hazard; one uniform draw per person per path is mapped through the
    survival curve to a death month. The simulation runs every path to the

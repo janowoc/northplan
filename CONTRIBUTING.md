@@ -318,6 +318,10 @@ public issue.
 - Tax is assessed at the December close on the current year's income,
   including the OAS repayment and the pension-splitting election. Withholding
   is remitted monthly and the balance settles from cash in the filing month.
+  The terminal return at the second death is assessed in the month of that
+  death instead. The estate settles that return's tax, net of the year's
+  withholding, along with any balance or refund still outstanding, and is
+  floored at zero (`docs/limitations.md` L42).
 - The timestep is one month and there is exactly one loop over time, in
   `engine/mc/simulate.py`. Annual events are phases the step invokes.
 - Vectorize across paths. Every state array is `(n_paths,)` and read-only.

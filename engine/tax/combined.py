@@ -3,8 +3,10 @@
 
 """Household tax assessment: pension splitting, the OAS repayment, and the AIP special tax.
 
-The single entry point the December close calls, once per simulated year, on
-income accumulated over that year's twelve monthly steps.
+The December close calls ``household_assessment`` once per simulated year, on
+income accumulated over that year's twelve monthly steps. The terminal return
+at the second death is assessed by ``person_assessment`` instead, in the month
+of that death, each person alone (L42).
 ``household_assessment`` owns the household-level election that cannot be
 evaluated one person at a time — pension income splitting — and assesses
 every person at the elected split. The OAS repayment and the RESP
@@ -43,8 +45,9 @@ def oas_repayment(
     """OAS recovery tax for the year.
 
     This is the current year's return line only, never a prior year's: it is
-    computed once at the December close on this year's net income before the
-    repayment (line 23400), which already includes this year's OAS (L23).
+    assessed on this year's net income before the repayment (line 23400),
+    which already includes this year's OAS (L23), at the December close or,
+    for the terminal return, in the month of the second death (L42).
 
     Args:
         net_income_before_repayment: Net income for the year, real dollars.

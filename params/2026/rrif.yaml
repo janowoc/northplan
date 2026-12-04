@@ -61,7 +61,10 @@ rrsp:
 # Withholding on withdrawals is explicitly modelled: tax is remitted in the
 # month of the withdrawal, while the liability is assessed at the December
 # close and settled in federal.yaml's filing_month. IncomeLedger.remitted and
-# PersonState.balance_owing carry the gap.
+# PersonState.balance_owing carry the gap. In the year of the second death
+# that year's liability is assessed in the month of that death instead, and
+# the estate settles it net of the year's withholding, along with any balance
+# or refund still outstanding from the year before (L42).
 # Rates are banded by the size of the individual withdrawal.
 # INVARIANT: len(rates) == len(edges) + 1, as in federal.yaml's brackets.
 # The same rates apply to RRIF withdrawals above the minimum.

@@ -11,9 +11,12 @@ on the current year's return.** It is assessed once, at the December close, on
 the current calendar year's net income before the repayment (line 23400) —
 which includes the OAS received in that same year — and it is capped at that
 OAS. It is settled with the balance owing in the following year's filing
-month. OAS itself is paid gross every month; nothing is deducted from a
-payment. It is computed by ``engine.tax.combined.oas_repayment``, with the
-household assessment it is a line of, and not by anything here.
+month. The terminal return at the second death is assessed in the month of that
+death instead: the estate settles that return's repayment, along with any
+balance or refund still outstanding, and is floored at zero (L42). OAS itself
+is paid gross every month; nothing is deducted from a payment. The repayment is
+computed by ``engine.tax.combined.oas_repayment``, as a line of each person's
+assessment, and not by anything here.
 
 In reality a recovery amount is withheld from the July-to-June payments that
 follow an assessment. That withholding is a refundable prepayment of the
@@ -164,7 +167,7 @@ def gross_pension_monthly(
     Returns:
         Monthly OAS in real dollars, shape of ``benefit.monthly_amount``,
         zero up to and including the start month. Nothing is deducted: the
-        repayment is assessed at the December close.
+        repayment is assessed on the year's return (L23).
 
     Raises:
         ValueError: If neither ``in_pay_monthly`` nor ``start_age_months`` is set.

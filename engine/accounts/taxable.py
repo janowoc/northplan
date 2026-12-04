@@ -12,7 +12,10 @@ which is what makes this account's drag different from a registered one's
 
 On a monthly timestep, distributions arrive monthly and accumulate into the
 year-to-date income ledger; the tax on them is assessed once, at the December
-close, and paid in the following year's filing month. Real funds distribute
+close, and paid in the following year's filing month. In the year of the second
+death the year's tax is assessed in the month of that death instead: the estate
+settles it, net of the year's withholding, along with any balance or refund
+still outstanding, and is floored at zero (L42). Real funds distribute
 monthly, quarterly, or annually depending on the holding, and that schedule is
 not modelled: the assumed yield is spread evenly across the twelve months.
 This affects the timing of the ACB increase within a year, not the year's

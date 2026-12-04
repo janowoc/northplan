@@ -373,8 +373,8 @@ class PensionState:
 
 @dataclass(frozen=True, slots=True)
 class IncomeLedger:
-    """One person's income components, accumulated year to date; reset in January, consumed
-    once in December.
+    """One person's income components, accumulated year to date; reset in January, and
+    zeroed at the second death once the terminal return is assessed (L42).
 
     Attributes:
         employment, cpp, db_pension, rrsp_withdrawals, rrif_lif_withdrawals, interest:
@@ -391,8 +391,8 @@ class IncomeLedger:
         capital_gains: Net capital gains from taxable holdings, realized on disposition or
             distributed by the holding without a sale, before the inclusion rate. Signed:
             a realized loss reduces it and the year's total may be negative (L17).
-        oas, resp_accumulated_income: Gross OAS received (repayment assessed in
-            December), and accumulated-income payments from an RESP wind-up.
+        oas, resp_accumulated_income: Gross OAS received (repayment assessed on
+            the year's return), and accumulated-income payments from an RESP wind-up.
         rrsp_deductions, cpp_enhanced_contributions, cpp_base_contributions, ei_premiums:
             This year's amounts (the first two are deductions, the last two credits).
         remitted: Tax already withheld and remitted this year.
