@@ -15,12 +15,12 @@ pin and how it moves, and then how a release and a backport are made.
 | Python base image, tag and digest | `Dockerfile`, the `python` `FROM` | Dependabot (`docker`) |
 | Python patch version | `.python-version` | by hand, with the base image |
 | uv | `Dockerfile`, the `uv` stage | Dependabot (`docker`) |
-| uv in CI | `setup-uv` `version` in the test and image jobs of the workflow | by hand, with the `uv` stage |
-| GitHub Actions | the workflow's `uses:` commits | Dependabot (`github-actions`) |
+| uv in CI | `setup-uv` `version` in the test and image jobs of `docker-image.yml` | by hand, with the `uv` stage |
+| GitHub Actions | every workflow's `uses:` commits | Dependabot (`github-actions`) |
 | setuptools, the build backend | `[tool.uv] build-constraint-dependencies` in `pyproject.toml` | by hand, with `uv.lock` |
 | ruff | `pyproject.toml` and `uv.lock` | by hand, in a commit of its own that reformats the tree |
 | Pyodide | `PYODIDE_VERSION` in `browser/worker.js`, and `tests/browser/package.json` with `package-lock.json` | by hand, all three together; `tests/browser/test_browser_page.py` fails when they differ. Dependabot does not watch npm |
-| Node in CI | `setup-node` `node-version` in the workflow | by hand |
+| Node in CI | `setup-node` `node-version` in `docker-image.yml` | by hand |
 | Playwright and its Chromium | `playwright` in `uv.lock`; the Chromium build is the one that Playwright release names | Dependabot (`uv`). CI installs the matching Chromium on every run; a checkout runs `playwright install --only-shell chromium` again after an update |
 | Alpine.js and Plotly | the two `<script>` tags in `browser/index.html`, and `tests/browser/package.json` with `package-lock.json` | by hand, together with `api/web/index.html`; `tests/browser/test_browser_page.py` fails when they differ. Dependabot does not watch npm |
 | QEMU (binfmt), buildx, BuildKit | the image job's `with:` inputs | by hand, below |
@@ -207,7 +207,7 @@ older rule.
 
 A fix for an older series, such as v0.3.1 after v0.4.0, is released from a
 branch named `release/X.Y`, so that main's version stays where it is. Pushing
-the branch runs no workflow: its tree's workflow runs for pushes only to main
+the branch runs no workflow: its tree's workflows run for pushes only to main
 and to `v*` tags.
 
 1. The fix lands on main first, the usual way. Only when the code it fixes no

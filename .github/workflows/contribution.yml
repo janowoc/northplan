@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: 2026 Jan Owoc
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Checks a pull request against CONTRIBUTING.md. In a pull request from outside, every
+# commit carries a matching Signed-off-by, none names a maintainer or a project bot as its
+# author or in a Signed-off-by line, and the pull request's diff against its merge base
+# changes nothing under params/ or tests/golden/cases/. In a pull request from a maintainer
+# or a bot, only a commit whose author email is not listed in .github/maintainers.toml
+# needs a matching Signed-off-by; when there is such a commit, the changes under those
+# paths are listed in the step summary rather than failed. Runs on pull_request only, with
+# a read-only token and no secret; the checkout is the merge commit GitHub makes, whose two
+# parents are the base and the head.
+
+name: contribution
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check sign-offs, identities and protected paths
+        env:
+          OPENER: ${{ github.event.pull_request.user.login }}
+        run: |
+          base="$(git rev-parse HEAD^1)"
+          head="$(git rev-parse HEAD^2)"
+          python3 .github/scripts/check_contribution.py --base "$base" --head "$head" --opener "$OPENER"

@@ -15,7 +15,8 @@ takes the question to the maintainer unless they are the maintainer.
 
 Anyone other than a maintainer, and other than a bot the project has added
 such as Dependabot, contributes from outside, and a pull request they open is
-a pull request from outside.
+a pull request from outside. `.github/maintainers.toml` lists the maintainers
+and the bots the project has added.
 
 ## How you can help
 
@@ -103,10 +104,12 @@ indefinitely. `git commit -s` adds the line:
 Signed-off-by: Your Name <you@example.com>
 ```
 
-Use a name you are known by, not an anonymous handle. The same name goes in
-the sign-off, in the commit's author and in your copyright line; the email is
-the commit author's. In the copyright line the name must begin with a letter,
-and it follows the year.
+Use a name you are known by, not an anonymous handle. No commit in a pull
+request from outside may name a maintainer, or a bot the project has added, as
+its author or in a `Signed-off-by` line. The same name goes in the sign-off, in
+the commit's author and in your copyright line; the email is the commit
+author's. In the copyright line the name must begin with a letter, and it
+follows the year.
 
 Source files carry an SPDX header naming their copyright holders. In a file you
 create, or one you change substantially, add your own line below the existing
@@ -205,6 +208,10 @@ Windows are untested.
   not close, as time allows; there is no promised response time.
 - CI on a pull request from a first-time contributor runs only once the
   maintainer approves it.
+- When CI runs on a pull request, the `contribution` workflow checks the
+  sign-offs, the identities the commits name and the changes under `params/`
+  and `tests/golden/cases/`, as this file sets out. The maintainer's review
+  checks them too.
 - The maintainer does not push to the branch of a pull request from outside.
   A change it needs is asked for in a review comment.
 - Pull requests are squash-merged, and the maintainer writes the squashed

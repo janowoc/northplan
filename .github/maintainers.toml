@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 Jan Owoc
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# The maintainers and the bots the project has added; the contribution check and CONTRIBUTING.md read it.
+
+[[maintainer]]
+login = "janowoc"
+names = ["Jan Owoc", "janowoc"]
+emails = ["110566322+janowoc@users.noreply.github.com"]
+
+[[bot]]
+login = "dependabot[bot]"
+names = ["dependabot[bot]"]
+emails = ["49699333+dependabot[bot]@users.noreply.github.com", "support@github.com"]
