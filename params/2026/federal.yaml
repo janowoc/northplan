@@ -24,6 +24,7 @@
 #          engine/core/step.py (eligible_pension_income, credits.pension_income_amount_annual)
 #          engine/core/timeline.py (is_filing_month)
 #          engine/policy/withdrawal.py (brackets.edges_annual)
+#          engine/scenario/ceiling_bracket.py (brackets.edges_annual)
 #          engine/tax/combined.py (pension_splitting, eligible_pension_income)
 #          engine/tax/federal.py
 #          engine/tax/provincial.py (non_refundable_credits)
@@ -109,7 +110,8 @@ credits:
 # The maxima live here, not in cpp.yaml, because they are Income Tax Act
 # ceilings on a credit and apply Canada-wide. EI has no parameter file of its
 # own: the premium rate and maximum insurable earnings sit in the ei block
-# below, read by engine/benefits/employment.py::ei_premium_monthly.
+# below, read by engine/benefits/employment.py::ei_premium_monthly and, for the
+# payroll estimate, by engine/tax/withholding.py::_implied_ei_premiums.
 #
 # Contributions stop partway through the year once a ceiling is reached, so a
 # year's figure is not twelve times a month's. Cap at the annual assessment,
@@ -126,8 +128,9 @@ ei:
   maximum_insurable_earnings_annual: 68900
 
 # --- Investment income treatment -------------------------------------------
-# Read by engine/tax/federal.py::total_income (gross-up and inclusion rate)
-# and ::non_refundable_credits (dividend credit).
+# Read by engine/tax/federal.py::total_income (gross-up and inclusion rate),
+# ::death_year_capital_loss_deduction (inclusion rate), and
+# ::non_refundable_credits (gross-up and dividend credit).
 # These are federal income-tax rules, which is why they stay in this file
 # rather than moving to an account file — the taxable account is not a
 # registered program.
@@ -147,8 +150,10 @@ investment_income:
 # --- Pension income ---------------------------------------------------------
 # Eligible pension income: DB pension and inherited RRIF and LIF withdrawals
 # at any age; other RRIF and LIF withdrawals from the year the recipient is 65
-# at year end; never CPP, OAS, or RRSP lump sums. Read by
-# engine/tax/federal.py::eligible_pension_income.
+# at year end; never CPP, OAS, or RRSP lump sums. The minimum age is read by
+# engine/tax/federal.py::eligible_pension_income, by
+# engine/tax/combined.py::household_assessment, and, for the pension-credit
+# fill, by engine/core/step.py::_phase6_forced_withdrawals.
 #
 # engine/tax/combined.py::household_assessment allows the split in the year
 # of the first death, pro-rated by the months married (L41). An under-65

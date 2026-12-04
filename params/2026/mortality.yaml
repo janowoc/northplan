@@ -55,6 +55,7 @@
 #     modelling decision and it gets made deliberately, not in passing.
 #
 # Read by: engine/core/mortality.py
+#          engine/scenario/lifespan.py (terminal_age_years)
 #
 # 2026-09-05 https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1310011401&pickMembers%5B0%5D=1.1&pickMembers%5B1%5D=3.3&pickMembers%5B2%5D=4.3&cubeTimeFrame.startYear=2022+%2F+2024&cubeTimeFrame.endYear=2022+%2F+2024&referencePeriods=20220101%2C20220101
 # 2026-09-05 https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1310011401&pickMembers%5B0%5D=1.1&pickMembers%5B1%5D=3.2&pickMembers%5B2%5D=4.3&cubeTimeFrame.startYear=2022+%2F+2024&cubeTimeFrame.endYear=2022+%2F+2024&referencePeriods=20220101%2C20220101

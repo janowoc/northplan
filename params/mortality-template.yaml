@@ -101,6 +101,7 @@
 #   - The two tables are keyed f and m, the two the source publishes.
 #
 # Read by: engine/core/mortality.py
+#          engine/scenario/lifespan.py (terminal_age_years)
 #
 # YYYY-MM-DD https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1310011401   # PLACEHOLDER
 # GEOGRAPHY:                                                                    # PLACEHOLDER

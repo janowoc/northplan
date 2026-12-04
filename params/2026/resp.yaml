@@ -21,6 +21,8 @@
 # most prone to.
 #
 # Read by: engine/accounts/resp.py
+#          engine/policy/contribution.py (contributions.maximum_lifetime,
+#            grant.cessation_age_years)
 
 # --- Indexation -------------------------------------------------------------
 # One entry per adjustment RULE, not per amount: applies_to lists every path
@@ -74,8 +76,9 @@ grant:
                                     # one per tier
 
   # --- Additional (income-tested) grant tier --------------------------------
-  # Read by engine/accounts/resp.py::enhanced_grant_rate and
-  # ::grant_on_contribution.
+  # Read by engine/accounts/resp.py::enhanced_grant_rate (income_edges_annual,
+  # match_rates), ::enhanced_grant (eligible_contribution_annual), and
+  # ::governing_income_year_offset (income_year_offset).
   #
   # Paid ON TOP OF match_rate above, and only on the first
   # eligible_contribution_annual dollars contributed in the calendar year. Two

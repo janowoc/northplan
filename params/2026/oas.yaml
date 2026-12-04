@@ -17,6 +17,8 @@
 #   - Nominal amounts as published; the engine deflates. Do not pre-deflate.
 #
 # Read by: engine/benefits/oas.py, engine/benefits/gis.py,
+#          engine/scenario/start_ages.py (start_age.earliest_months,
+#            start_age.latest_months),
 #          engine/tax/combined.py::oas_repayment (recovery_tax)
 #
 # Ages are in MONTHS — the deferral increment is per month, and the age band

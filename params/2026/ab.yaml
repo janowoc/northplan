@@ -16,8 +16,11 @@
 #   - Nominal amounts as published; the engine deflates. Do not pre-deflate.
 #
 # Read by: engine/tax/provincial.py (tax, credits, and investment_income)
-#          engine/accounts/lif.py (LIF maximum)
-#          engine/accounts/lira.py (the LIRA conversion deadline)
+#          engine/core/step.py (credits.pension_income_amount_annual)
+#          engine/accounts/lif.py (lif.has_maximum, lif.maximum_factors)
+#          engine/accounts/lira.py (lif.unlocking_age_years,
+#            lif.conversion_deadline_age_years)
+#          engine/scenario/locked_in.py (lif.unlocking_age_years)
 #
 # Provincial credit amounts and the rate they are valued at are NOT derivable
 # from the federal ones. Source them separately even where they look familiar.
@@ -84,7 +87,12 @@ investment_income:
   eligible_dividend_credit_rate_of_gross_up: 0.294805       # 21(c)(ii) => 227/770, truncated
 
 # --- LIF maximum withdrawal -------------------------------------------------
-# Read by engine/accounts/lif.py::maximum_withdrawal.
+# Read by, key by key:
+#  has_maximum                    engine/accounts/lif.py::has_maximum
+#  maximum_factors                engine/accounts/lif.py::maximum_withdrawal
+#  unlocking_age_years            engine/accounts/lira.py::withdrawals_permitted
+#                                 engine/scenario/locked_in.py::check_locked_in
+#  conversion_deadline_age_years  engine/accounts/lira.py::must_convert
 #
 # ANNUAL, and the dangerous one. The maximum is fixed each January from the
 # 1 January balance and consumed across the year. Enforced per month it would
