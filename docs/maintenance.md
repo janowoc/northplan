@@ -19,10 +19,10 @@ pin and how it moves, and then how a release and a backport are made.
 | GitHub Actions | every workflow's `uses:` commits | Dependabot (`github-actions`) |
 | setuptools, the build backend | `[tool.uv] build-constraint-dependencies` in `pyproject.toml` | by hand, with `uv.lock` |
 | ruff | `pyproject.toml` and `uv.lock` | by hand, in a commit of its own that reformats the tree |
-| Pyodide | `PYODIDE_VERSION` in `browser/worker.js`, and `tests/browser/package.json` with `package-lock.json` | by hand, all three together; `tests/browser/test_browser_page.py` fails when they differ. Dependabot does not watch npm |
+| Pyodide | `PYODIDE_VERSION` in `browser/worker.js`, and `tests/browser/package.json` with `package-lock.json` | by hand, all three together; `tests/browser/test_browser_page.py` fails when they differ. Dependabot makes no scheduled npm updates, but a security update may move `pyodide`, and `PYODIDE_VERSION` is then moved in that update's pull request |
 | Node in CI | `setup-node` `node-version` in `docker-image.yml` | by hand |
 | Playwright and its Chromium | `playwright` in `uv.lock`; the Chromium build is the one that Playwright release names | Dependabot (`uv`). CI installs the matching Chromium on every run; a checkout runs `playwright install --only-shell chromium` again after an update |
-| Alpine.js and Plotly | the two `<script>` tags in `browser/index.html`, and `tests/browser/package.json` with `package-lock.json` | by hand, together with `api/web/index.html`; `tests/browser/test_browser_page.py` fails when they differ. Dependabot does not watch npm |
+| Alpine.js and Plotly | the Alpine.js and Plotly `<script>` tags in `browser/index.html` and in `api/web/index.html`, `SCRIPT_URLS` in `tests/browser/test_browser_page.py`, `SCRIPTS` in `tests/api/test_api_page.py`, and `tests/browser/package.json` with `package-lock.json` | by hand, all together; `tests/api/test_api_page.py` fails when its `SCRIPTS` and `api/web/index.html` differ, and `tests/browser/test_browser_page.py` when any of the others differ. Dependabot makes no scheduled npm updates, but a security update may move `alpinejs` or `plotly.js-dist-min`, and that package's other pins in this row are then moved in that update's pull request |
 | QEMU (binfmt), buildx, BuildKit | the image job's `with:` inputs | by hand, below |
 
 `tests/test_pins.py` fails when a pin updated by hand has not followed the one
@@ -37,7 +37,18 @@ old, when the registry gives the release's date. For `uv` it changes only
 `uv.lock`; the lower bounds in `pyproject.toml` stay as they are, and ruff is
 left alone. For `docker` it stays on Python 3.12: moving to a new minor version
 is an issue of its own. Dependabot security updates, a repository setting, open
-pull requests outside the monthly schedule and the seven-day wait.
+pull requests outside the monthly schedule and the seven-day wait. They cover
+npm too, which has no entry in `.github/dependabot.yml` and so no scheduled
+updates: a security update may change `tests/browser/package-lock.json`, and
+`package.json` too when it moves one of the three packages that file lists,
+`pyodide`, `alpinejs` and `plotly.js-dist-min`. That package's other pins in
+the table above are then moved by hand in the same pull request. The lock's
+other packages, `ws`, `@types/emscripten`, `@vue/reactivity` and `@vue/shared`,
+are there only as direct or indirect dependencies of `pyodide` and `alpinejs`.
+An update to one of them in the lock does not change what `browser/index.html`
+or `api/web/index.html` loads: the first loads Pyodide, through its worker,
+from jsDelivr's `pyodide/v…/full/`, and both load Alpine as its `cdn.min.js`,
+which has the two `@vue` packages built in and imports nothing.
 
 The verifier agent reviews every Dependabot pull request before it is merged.
 When the pull request's CI fails at `tests/test_pins.py`, the failure names the
