@@ -1,7 +1,11 @@
 # SPDX-FileCopyrightText: 2026 Jan Owoc
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""browser/build.py: what the site holds, that it is reproducible, and what it refuses."""
+"""browser/build.py: what the site holds, that it is reproducible, and what it refuses.
+
+A test that runs git in a scratch repository uses ``isolated_git_environment``, and ``git`` and
+``listed`` here refuse to run git elsewhere than ``REPO_ROOT`` without it.
+"""
 
 from __future__ import annotations
 
@@ -39,13 +43,40 @@ def load_build() -> ModuleType:
     return module
 
 
+def require_isolated_git(root: Path) -> None:
+    """Fail the test unless ``root`` is ``REPO_ROOT`` or the environment is isolated.
+
+    Isolated means ``GIT_CONFIG_GLOBAL`` is ``os.devnull``, ``GIT_CONFIG_NOSYSTEM`` is ``"1"``,
+    and no other ``GIT_*`` variable is set. For ``root`` equal to ``REPO_ROOT``, compared exactly,
+    the environment is not checked.
+    """
+    if root == REPO_ROOT:
+        return
+    stray = sorted(
+        key
+        for key in os.environ
+        if key.startswith("GIT_") and key not in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM")
+    )
+    if (
+        os.environ.get("GIT_CONFIG_GLOBAL") != os.devnull
+        or os.environ.get("GIT_CONFIG_NOSYSTEM") != "1"
+        or stray
+    ):
+        pytest.fail(
+            f"git would run in {root} without the isolated_git_environment fixture; "
+            "request it in the test"
+        )
+
+
 def git(root: Path, *arguments: str) -> str:
+    require_isolated_git(root)
     return subprocess.run(
         ["git", *arguments], cwd=root, check=True, capture_output=True, text=True
     ).stdout
 
 
 def listed(root: Path) -> list[str]:
+    require_isolated_git(root)
     out = subprocess.run(
         ["git", "ls-files", "-z", "engine", "report", "params"],
         cwd=root,
@@ -216,6 +247,7 @@ def commit_all(root: Path) -> None:
     )
 
 
+@pytest.mark.usefixtures("isolated_git_environment")
 def test_an_untracked_file_under_engine_is_not_shipped(
     tmp_path: Path, build_module: ModuleType
 ) -> None:
@@ -235,6 +267,7 @@ def test_an_untracked_file_under_engine_is_not_shipped(
         ]
 
 
+@pytest.mark.usefixtures("isolated_git_environment")
 def test_an_intent_to_add_file_is_shipped_from_the_working_tree(
     tmp_path: Path, build_module: ModuleType
 ) -> None:
@@ -247,6 +280,7 @@ def test_an_intent_to_add_file_is_shipped_from_the_working_tree(
         assert archive.read("report/new.py") == b"y = 2\n"
 
 
+@pytest.mark.usefixtures("isolated_git_environment")
 def test_a_listed_file_missing_on_disk_is_an_error(
     tmp_path: Path, build_module: ModuleType
 ) -> None:
@@ -257,6 +291,7 @@ def test_a_listed_file_missing_on_disk_is_an_error(
         build_module.build(tmp_path / "out", repository)
 
 
+@pytest.mark.usefixtures("isolated_git_environment")
 def test_the_parameter_years_are_the_four_digit_directories_in_the_archive(
     tmp_path: Path, build_module: ModuleType
 ) -> None:
@@ -303,7 +338,8 @@ def scratch_info(tmp_path: Path, build_module: ModuleType, root: Path) -> dict[s
 
 
 @pytest.fixture
-def scratch(tmp_path: Path) -> Path:
+def scratch(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
+    request.getfixturevalue("isolated_git_environment")
     repository = tmp_path / "repository"
     make_repository(repository)
     return repository
@@ -497,3 +533,159 @@ def test_a_listed_name_with_non_ascii_utf8_is_shipped(
     build_module.build(tmp_path / "out", repository)
     with zipfile.ZipFile(tmp_path / "out" / "northplan.zip") as archive:
         assert "engine/é.py" in archive.namelist()
+
+
+def decoy_environment(config_home: Path) -> dict[str, str]:
+    """An environment of its own for building a repository the test then watches.
+
+    ``config_home`` is an existing, empty directory standing in for ``XDG_CONFIG_HOME``.
+    """
+    environment = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    return environment | {
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "XDG_CONFIG_HOME": str(config_home),
+    }
+
+
+def build_decoy(root: Path, config_home: Path) -> None:
+    """A repository with one commit, built without the helpers that refuse."""
+    root.mkdir()
+    (root / "decoy.txt").write_text("decoy\n", encoding="utf-8")
+    for arguments in (
+        ["init", "-q"],
+        ["add", "."],
+        ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "d"],
+    ):
+        subprocess.run(
+            ["git", *arguments],
+            cwd=root,
+            check=True,
+            capture_output=True,
+            env=decoy_environment(config_home),
+        )
+
+
+def decoy_state(root: Path, config_home: Path) -> tuple[bytes, str, str]:
+    """The decoy's index bytes, its refs and its HEAD, read with its own environment."""
+
+    def read(*arguments: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(root), *arguments],
+            check=True,
+            capture_output=True,
+            text=True,
+            env=decoy_environment(config_home),
+        ).stdout
+
+    return (
+        (root / ".git" / "index").read_bytes(),
+        read("for-each-ref"),
+        read("rev-parse", "HEAD"),
+    )
+
+
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [
+        ("GIT_CONFIG_GLOBAL", None),
+        ("GIT_CONFIG_GLOBAL", Path("another-file")),
+        ("GIT_CONFIG_NOSYSTEM", None),
+        ("GIT_CONFIG_NOSYSTEM", "0"),
+        ("GIT_DIR", Path("stray-directory")),
+        ("GIT_CONFIG_PARAMETERS", "'user.name'='hook'"),
+    ],
+    ids=[
+        "global-config-not-switched-off",
+        "global-config-is-another-file",
+        "system-config-not-switched-off",
+        "system-config-switch-is-zero",
+        "stray-git-variable",
+        "config-parameters-from-a-hook",
+    ],
+)
+def test_git_refuses_a_scratch_directory_when_the_environment_is_not_isolated(
+    variable: str,
+    value: str | Path | None,
+    tmp_path: Path,
+    request: pytest.FixtureRequest,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    request.getfixturevalue("isolated_git_environment")
+    if value is None:
+        monkeypatch.delenv(variable)
+    elif isinstance(value, Path):
+        monkeypatch.setenv(variable, str(tmp_path / value))
+    else:
+        monkeypatch.setenv(variable, value)
+    scratch_directory = tmp_path / "scratch"
+    scratch_directory.mkdir()
+    with pytest.raises(pytest.fail.Exception, match="isolated_git_environment"):
+        git(scratch_directory, "init", "-q")
+    assert not (scratch_directory / ".git").exists()
+    assert not (tmp_path / "stray-directory").exists()
+
+
+def test_git_refuses_a_scratch_directory_that_a_hooks_variables_would_aim_elsewhere(
+    tmp_path: Path, request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    request.getfixturevalue("isolated_git_environment")
+    config_home = tmp_path / "decoy-config"
+    config_home.mkdir()
+    decoy = tmp_path / "decoy"
+    build_decoy(decoy, config_home)
+    before = decoy_state(decoy, config_home)
+    monkeypatch.setenv("GIT_DIR", str(decoy / ".git"))
+    monkeypatch.setenv("GIT_INDEX_FILE", str(decoy / ".git" / "index"))
+    scratch_directory = tmp_path / "scratch"
+    scratch_directory.mkdir()
+    (scratch_directory / "file.txt").write_text("x\n", encoding="utf-8")
+    with pytest.raises(pytest.fail.Exception, match="isolated_git_environment"):
+        git(scratch_directory, "add", ".")
+    assert decoy_state(decoy, config_home) == before
+
+
+def test_listed_refuses_a_scratch_directory_when_the_environment_is_not_isolated(
+    tmp_path: Path, request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    request.getfixturevalue("isolated_git_environment")
+    monkeypatch.delenv("GIT_CONFIG_NOSYSTEM")
+    with pytest.raises(pytest.fail.Exception, match="isolated_git_environment"):
+        listed(tmp_path)
+
+
+def test_the_real_repository_is_exempt_from_the_guard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GIT_NORTHPLAN_UNISOLATED", "1")
+    with pytest.raises(pytest.fail.Exception, match="isolated_git_environment"):
+        require_isolated_git(tmp_path)
+    assert Path(git(REPO_ROOT, "rev-parse", "--show-toplevel").strip()) == REPO_ROOT
+
+
+def test_a_build_in_a_scratch_repository_leaves_the_repository_a_hook_names_alone(
+    tmp_path: Path,
+    build_module: ModuleType,
+    request: pytest.FixtureRequest,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config_home = tmp_path / "decoy-config"
+    config_home.mkdir()
+    decoy = tmp_path / "decoy"
+    build_decoy(decoy, config_home)
+    before = decoy_state(decoy, config_home)
+    monkeypatch.setenv("GIT_DIR", str(decoy / ".git"))
+    monkeypatch.setenv("GIT_INDEX_FILE", str(decoy / ".git" / "index"))
+    request.getfixturevalue("isolated_git_environment")
+
+    repository = tmp_path / "repository"
+    make_repository(repository)
+    tag(repository, "v7.7.7")
+    out = tmp_path / "out"
+    build_module.build(out, repository)
+
+    assert (repository / ".git").is_dir()
+    info = json.loads((out / "build-info.json").read_text(encoding="utf-8"))
+    assert info["commit"] == git(repository, "rev-parse", "HEAD").strip()
+    assert info["released"] is True
+    assert decoy_state(decoy, config_home) == before

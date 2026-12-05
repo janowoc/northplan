@@ -5,6 +5,10 @@
 
 Which tag is the root, what the script refuses, that it cleans up, how the
 image job asks it for the moving tags, and how the page is built and deployed.
+
+A test that runs git in a scratch repository uses ``isolated_git_environment``, and ``git``
+(from test_browser_build) and ``dated_git`` refuse to run git elsewhere than ``REPO_ROOT`` without
+it.
 """
 
 from __future__ import annotations
@@ -19,7 +23,13 @@ from types import ModuleType
 
 import pytest
 import yaml
-from test_browser_build import REPO_ROOT, commit_all, git, make_repository
+from test_browser_build import (
+    REPO_ROOT,
+    commit_all,
+    git,
+    make_repository,
+    require_isolated_git,
+)
 
 OLD = "2030-01-01T00:00:00Z"
 MIDDLE = "2031-01-01T00:00:00Z"
@@ -27,6 +37,8 @@ NEWEST = "2032-01-01T00:00:00Z"
 NEWER = "2033-01-01T00:00:00Z"
 IDENTITY = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
 MARKER_LINE = "    out_dir.mkdir(parents=True, exist_ok=True)\n"
+
+pytestmark = pytest.mark.usefixtures("isolated_git_environment")
 
 
 def load_site() -> ModuleType:
@@ -44,9 +56,10 @@ def site() -> ModuleType:
     return load_site()
 
 
-def isolated_git(repository: Path, *arguments: str, date: str | None = None) -> None:
-    """Run git with the user's and the system's configuration out of the way."""
-    environment = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+def dated_git(repository: Path, *arguments: str, date: str | None = None) -> None:
+    """Run git with a fixed identity and, if ``date`` is given, that author and committer date."""
+    require_isolated_git(repository)
+    environment = dict(os.environ)
     if date is not None:
         environment |= {"GIT_COMMITTER_DATE": date, "GIT_AUTHOR_DATE": date}
     subprocess.run(
@@ -66,7 +79,7 @@ def tag(
     repository: Path, name: str, date: str, target: str = "HEAD", annotated: bool = True
 ) -> None:
     arguments = ["tag", "-a", name, "-m", name, target] if annotated else ["tag", name, target]
-    isolated_git(repository, *arguments, date=date)
+    dated_git(repository, *arguments, date=date)
 
 
 def creation_date(repository: Path, name: str) -> int:
@@ -88,7 +101,7 @@ def set_version(repository: Path, version: str, date: str | None = None) -> None
         f'[project]\nname = "scratch"\nversion = "{version}"\n', encoding="utf-8"
     )
     git(repository, "add", ".")
-    isolated_git(repository, "commit", "-q", "--allow-empty", "-m", "x", date=date)
+    dated_git(repository, "commit", "-q", "--allow-empty", "-m", "x", date=date)
 
 
 def write_build_script(repository: Path, text: str) -> None:
@@ -894,3 +907,12 @@ def test_no_job_continues_on_error() -> None:
         assert "continue-on-error" not in job, name
         for i, step in enumerate(job.get("steps") or []):
             assert "continue-on-error" not in step, f"{name} step {i}"
+
+
+def test_dated_git_refuses_a_scratch_directory_when_the_environment_is_not_isolated(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("GIT_CONFIG_NOSYSTEM")
+    with pytest.raises(pytest.fail.Exception, match="isolated_git_environment"):
+        dated_git(tmp_path, "init", "-q")
+    assert not (tmp_path / ".git").exists()
