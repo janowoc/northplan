@@ -883,6 +883,67 @@ def test_parse_yaml_refuses_a_merge_bomb_quickly() -> None:
     assert str(excinfo.value) == _MERGE_MESSAGE.format(line=2, column=10)
 
 
+def _flat_merge_list(n: int) -> str:
+    """One ``n``-key mapping, then a mapping whose ``<<`` lists ``n`` aliases to it."""
+    base = "b: &b {" + ", ".join(f"k{j}: {j}" for j in range(n)) + "}\n"
+    return base + "m: {<<: [" + ", ".join(["*b"] * n) + "]}\n"
+
+
+def _mappings_that_each_merge_one(n: int) -> str:
+    """One ``n``-key mapping, then a list of ``n`` mappings that each merge it."""
+    base = "b: &b {" + ", ".join(f"k{j}: {j}" for j in range(n)) + "}\n"
+    return base + "m: [" + ", ".join(["{<<: *b}"] * n) + "]\n"
+
+
+class _FlattenMappingCalledError(BaseException):
+    """Raised by a stand-in for ``flatten_mapping``, which SafeLoader calls for every mapping it
+    builds, merge key or not.
+
+    A ``BaseException``, so that ``parse_yaml``'s ``except Exception`` cannot wrap it.
+    """
+
+
+def _forbid_flatten_mapping(monkeypatch: pytest.MonkeyPatch) -> None:
+    import engine.params.loader as loader
+
+    def flatten_mapping(*_args: object) -> None:
+        raise _FlattenMappingCalledError
+
+    monkeypatch.setattr(loader._UniqueKeyLoader, "flatten_mapping", flatten_mapping)
+
+
+@pytest.mark.parametrize(
+    ("text", "column"),
+    [
+        # ``m: {`` is four characters, so the ``<<`` is at column 5 of line 2.
+        pytest.param(_flat_merge_list(4000), 5, id="a flat merge list"),
+        # ``m: [{`` is five characters, so the ``<<`` is at column 6 of line 2.
+        pytest.param(_mappings_that_each_merge_one(1000), 6, id="mappings that each merge one"),
+    ],
+)
+def test_parse_yaml_refuses_a_merge_key_before_building_any_merge(
+    text: str, column: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A merge key is refused while the document is composed, so PyYAML never merges."""
+    _forbid_flatten_mapping(monkeypatch)
+
+    with pytest.raises(YamlMergeKeyError) as excinfo:
+        parse_yaml(text)
+
+    assert _first_merge_key_position(text) == (2, column)
+    assert str(excinfo.value) == _MERGE_MESSAGE.format(line=2, column=column)
+
+
+def test_flatten_mapping_is_called_for_a_mapping_without_a_merge_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The stand-in used above is reached by ordinary parsing, so a merge could not slip past it."""
+    _forbid_flatten_mapping(monkeypatch)
+
+    with pytest.raises(_FlattenMappingCalledError):
+        parse_yaml("a: {b: 1}\n")
+
+
 _MERGE_DOCUMENTS = [
     pytest.param(
         "base: &base\n  zzz_synthetic_key: 1\n  other_synthetic_key: 2\n"
