@@ -11,13 +11,15 @@ income — and federal tax on an income figure, before and after non-refundable 
 Two shapes of entry point. ``total_income``, ``net_income``,
 ``qualified_pension_income`` and ``eligible_pension_income`` build a figure
 from an ``engine.core.state.IncomeLedger`` — one person's income components
-accumulated over the year — and, all but ``qualified_pension_income``, a
+accumulated year to date — and, all but ``qualified_pension_income``, a
 ``federal`` ``engine.core.indexation.RealParamSet``. ``net_income_after_repayment``,
 ``gross_tax``, ``non_refundable_credits`` and ``net_tax`` take figures already computed and
-never see a ledger. Every income figure here is annual rather than monthly: a
-caller holding a monthly figure scales to a year first, and what it hands over
-may be an annualised approximation rather than the calendar year's income
-(L16).
+never see a ledger. An income figure here is one of three things: the taxation
+year's income, in an assessment; an annualised single-source approximation
+rather than the calendar year's income, in the monthly withholding estimate
+(L16); or a year-to-date figure, built from the ledger in any month by
+:func:`net_income` for the bracket fill in ``engine.policy.withdrawal`` and by
+:func:`eligible_pension_income` in phase 6 of ``engine.core.step.advance_month``.
 
 ``net_income`` is line 23400 and is never adjusted downward afterward;
 :func:`net_income_after_repayment` is line 23600, net income less the OAS repayment.
@@ -46,7 +48,7 @@ def total_income(
     transfer_in: ArrayLike,
     transfer_out: ArrayLike,
 ) -> NDArray[np.float64]:
-    """Total income for the year, adjusted for the pension-splitting election.
+    """Total income for the year to date, adjusted for the pension-splitting election.
 
     Not line 15000 once a split is elected: in reality the transfer is a
     deduction and an inclusion (lines 21000 and 11600), and this nets both into
@@ -55,13 +57,13 @@ def total_income(
     ``net_income``, but an income-tested rule wanting a pre-election figure
     must not read this.
 
-    A net capital loss for the year (a negative ``ledger.capital_gains``) is
+    A net capital loss to date (a negative ``ledger.capital_gains``) is
     floored at zero before the inclusion rate, so it never reduces other
     income; the ledger stays signed, so losses still offset gains of the same
     year (L17).
 
     Args:
-        ledger: This person's income components, accumulated over the year.
+        ledger: This person's income components, accumulated year to date.
         params: The ``federal`` parameter set for the tax year.
         transfer_in: Split-eligible pension income received from the other
             spouse, dollars, ``(n_paths,)`` or scalar. 0 for no split.
@@ -106,7 +108,7 @@ def net_income(
     reduction of it.
 
     Args:
-        ledger: This person's income components, accumulated over the year.
+        ledger: This person's income components, accumulated year to date.
         params: The ``federal`` parameter set for the tax year.
         transfer_in: Split-eligible pension income received, see
             :func:`total_income`.
@@ -342,7 +344,7 @@ def qualified_pension_income(ledger: IncomeLedger) -> NDArray[np.float64]:
     L15).
 
     Args:
-        ledger: This person's income components, accumulated over the year.
+        ledger: This person's income components, accumulated year to date.
 
     Returns:
         Qualified pension income, real dollars, non-negative.
@@ -363,7 +365,7 @@ def eligible_pension_income(
     CPP, OAS, RRSP withdrawals, or ``ledger.deemed_registered_income``.
 
     Args:
-        ledger: This person's income components, accumulated over the year.
+        ledger: This person's income components, accumulated year to date.
         age_at_end_of_year: Age in whole years on 31 December.
         params: The ``federal`` parameter set for the tax year.
 

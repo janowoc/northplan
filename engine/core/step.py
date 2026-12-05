@@ -1634,8 +1634,8 @@ def _deemed_single_assessments(
     """Assess every person alone, as if their registered balances and taxable holding
     were fully realized this year -- the terminal-return arithmetic
     :func:`resolve_deaths` uses for the second death (``docs/limitations.md`` L42) and
-    :func:`close_year` uses, hypothetically, for every living person every year
-    (``after_tax_net_worth``).
+    :func:`close_year` uses, hypothetically, every year for every person, dead ones
+    included, with ``died_in_year`` true for each (``after_tax_net_worth``).
 
     Builds a deemed ledger per person: this year's ledger, plus the whole RRSP, RRIF,
     LIRA and LIF balance as ``deemed_registered_income`` (income, never pension income --

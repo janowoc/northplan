@@ -17,12 +17,17 @@ leaves in the following year's filing month, less withholding. The year of the
 second death is assessed instead by ``combined.person_assessment``, on the
 terminal return, in the month of that death. The estate settles that return's
 tax, net of the year's withholding, along with any balance or refund still
-outstanding, and is floored at zero (L42). Every income figure that reaches
-``federal`` or ``provincial`` is annual rather than monthly; a monthly caller
-scales to a year first, and what it hands over may be an annualised
-approximation rather than the calendar year's income (L16).
+outstanding, and is floored at zero (L42). An income figure reaches
+``federal`` or ``provincial`` as one of three things: the taxation year's
+income, in an assessment; an annualised single-source approximation rather
+than the calendar year's income, from
+``withholding.payroll_withholding_monthly``, which scales one month's amount
+to a year (L16); or, for ``federal`` alone, a year-to-date figure, built from
+the ledger in any month by ``federal.net_income`` for the bracket fill in
+``engine.policy.withdrawal`` and by ``federal.eligible_pension_income`` in
+phase 6 of ``engine.core.step.advance_month``.
 
-``withholding`` is the exception, and is monthly on both counts.
+``withholding`` works month by month rather than once a year.
 ``registered_withholding`` takes one withdrawal and the month index of that
 withdrawal; its band is measured against that single withdrawal and never
 against a year's, so a year's total handed to it takes the top band on the
