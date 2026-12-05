@@ -895,11 +895,14 @@ class Education(_Base):
     Attributes:
         start_year: Calendar year enrolment begins.
         start_month: Month enrolment begins, 1..12. September, not January, for
-            most programmes, and the RESP withdrawal rules key off the first
-            months of enrolment.
+            most programmes, and the cap on RESP assistance payments to a
+            full-time student depends on weeks of enrolment
+            (``docs/limitations.md`` L31).
         months: Length of the programme in months. At least one.
-        annual_cost: Real dollars a year while enrolled. Spent whether or not
-            the RESP covers it; a shortfall comes from the household.
+        annual_cost: Real dollars a year while enrolled: all of the student's
+            expenses that an RESP assistance payment may pay
+            (``docs/limitations.md`` L31). Spent whether or not the RESP
+            covers it; a shortfall comes from the household.
     """
 
     start_year: Integer = Field(
@@ -912,8 +915,9 @@ class Education(_Base):
         description="Length of the programme in months, at least one.",
     )
     annual_cost: Money = Field(
-        description="Real dollars a year while enrolled. Spent whether or not the RESP covers "
-        "it; any shortfall comes from the household. Do not inflate a future fee.",
+        description="Real dollars a year while enrolled: all of the student's expenses that an "
+        "RESP assistance payment may pay. Spent whether or not the RESP covers it; any "
+        "shortfall comes from the household. Do not inflate a future fee.",
     )
 
 

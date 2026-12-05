@@ -245,6 +245,12 @@ class TestBuildAgainstTheExample:
         # 2033-09, start_year 2026: (2033-2026)*12 + (9-1) = 92.
         assert resp.education_start_month_index == 92
 
+    def test_education_monthly_cost(self, scenario) -> None:
+        state = build_initial_state(scenario, n_paths=N_PATHS)
+        resp = state.beneficiaries[0].resp
+        # annual_cost 20000 / 12 = 1666.67.
+        assert resp.education_monthly_cost == pytest.approx(20_000.0 / 12.0, rel=1e-12)
+
     def test_spending_schedule_and_monthly(self, scenario) -> None:
         state = build_initial_state(scenario, n_paths=N_PATHS)
         assert [(level.from_year, level.monthly_level) for level in state.spending_schedule] == [

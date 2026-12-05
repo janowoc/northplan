@@ -19,9 +19,11 @@ ledger.
 Grant room accrues once a year, in January, **in grant dollars** — it is an
 amount of grant entitlement, not of contribution. The annual grant maximum is
 enforced against the year-to-date grant received, not a single month's.
-Enrolment begins in a month, not on 1 January, and the EAP cap window is
-measured in weeks from the start of enrolment — not modelled here
-(``docs/limitations.md`` L31) — so the enrolment month is state the plan
+Enrolment begins in a month, not on 1 January. The full-time cap on an EAP
+lifts once the student has been enrolled throughout thirteen consecutive weeks
+in the twelve months ending at a payment, and both caps are counted over
+periods that end at each payment, not over calendar years. Neither is modelled
+here (``docs/limitations.md`` L31), so the enrolment month is state the plan
 carries but this module does not read.
 
 The grant has two tiers: a basic match paid to everyone, bounded by an annual
