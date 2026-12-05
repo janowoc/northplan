@@ -21,7 +21,7 @@ Invariants:
     * An edit works on a deep copy and returns it; its argument is never changed. Every
       reader of a mapping tolerates a half-edited one and contributes nothing for a missing
       key, a wrong type or an index out of range.
-    * Comments, each model's key order, flow style, anchors, aliases and merge keys are not
+    * Comments, each model's key order, flow style, anchors and aliases are not
       kept: each model's keys are written in schema order with unknown keys after them, other
       keys in the order given, in block style except that an empty list or mapping is written
       ``[]`` or ``{}``, and each shared value is written out where it is used.
@@ -89,7 +89,7 @@ MAX_BODY_BYTES = 1 << 20
 Kind = Literal["person", "asset-class"]
 
 FLATTENED: Final[str] = (
-    "The text uses YAML anchors, aliases or merge keys. The form shows each value "
+    "The text uses YAML anchors or aliases. The form shows each value "
     "where it is used, and the YAML it writes repeats it there."
 )
 
@@ -273,10 +273,6 @@ def _uses_aliases(text: str) -> bool:
     for event in yaml.parse(text, Loader=yaml.SafeLoader):
         if getattr(event, "anchor", None) is not None:
             return True
-        if isinstance(event, yaml.ScalarEvent) and (
-            (event.value == "<<" and event.implicit[0]) or event.tag == "tag:yaml.org,2002:merge"
-        ):
-            return True
     return False
 
 
@@ -296,7 +292,7 @@ def parse(text: str, *, params_root: Path) -> dict[str, Any]:
         ``{"mapping": ..., "errors": [...], "notices": [...]}``. Any error leaves ``mapping``
         None and ``notices`` empty; the errors are found as :func:`check` finds them, but on
         ``text`` itself, whose messages call it "the text". Otherwise ``notices`` is
-        ``[FLATTENED]`` when the text uses an anchor, an alias or a merge key, else empty.
+        ``[FLATTENED]`` when the text uses an anchor or an alias, else empty.
     """
     scenario, errors = _errors(text, "the text", params_root)
     if errors or scenario is None:

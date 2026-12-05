@@ -42,6 +42,7 @@ from engine.params.loader import (
     ParamSet,
     ParamYearMissingError,
     YamlConstructionError,
+    YamlMergeKeyError,
     check_params_root,
     integer_value,
     is_finite,
@@ -443,62 +444,6 @@ def test_load_year_on_a_construction_error_raises_malformed_naming_that_file(
     assert isinstance(excinfo.value.__cause__.__cause__, cause_type)
 
 
-def test_parse_yaml_allows_a_merge_key_matching_safe_load() -> None:
-    text = (
-        "base: &base\n"
-        "  zzz_synthetic_key: 1\n"
-        "  other_synthetic_key: 2\n"
-        "merged:\n"
-        "  <<: *base\n"
-        "  other_synthetic_key: 3\n"
-    )
-    assert parse_yaml(text) == yaml.safe_load(text)
-
-
-def test_parse_yaml_still_refuses_an_explicit_repeat_alongside_a_merge_key() -> None:
-    text = (
-        "base: &base\n"
-        "  zzz_synthetic_key: 1\n"
-        "  other_synthetic_key: 2\n"
-        "merged:\n"
-        "  <<: *base\n"
-        "  other_synthetic_key: 3\n"
-        "  other_synthetic_key: 4\n"
-    )
-    with pytest.raises(DuplicateYamlKeyError) as excinfo:
-        parse_yaml(text)
-
-    message = str(excinfo.value)
-    assert "line 7" in message
-    assert repr("other_synthetic_key") in message
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        pytest.param(
-            "a: &a {k: 1}\nx:\n  b: &b\n    <<: *a\n    k: 2\nc:\n  <<: *b\n  k: 3\n",
-            id="nested merge source",
-        ),
-        pytest.param(
-            "a: &a {k: 1}\nx:\n  - &b\n    <<: *a\n    k: 2\nc:\n  <<: [*b]\n  k: 3\n",
-            id="merge source in a sequence",
-        ),
-    ],
-)
-def test_parse_yaml_matches_safe_load_when_a_merge_source_is_itself_a_merge(
-    text: str,
-) -> None:
-    """A merge source built by its own merge must not look like a repeat.
-
-    ``flatten_mapping`` rewrites a mapping node in place, and it builds nested
-    mappings lazily. A duplicate check that runs after that rewrite can see a
-    merge source's own flattened key alongside its override and refuse a
-    document ``safe_load`` accepts.
-    """
-    assert parse_yaml(text) == yaml.safe_load(text)
-
-
 @pytest.mark.parametrize(
     "text",
     [
@@ -507,7 +452,8 @@ def test_parse_yaml_matches_safe_load_when_a_merge_source_is_itself_a_merge(
     ],
 )
 def test_parse_yaml_refuses_a_repeat_inside_a_merge_source(text: str) -> None:
-    """A repeat inside the mapping a merge key points at is still a repeat."""
+    """A repeat in a merge key's inline source is reported before the merge key, because the
+    source mapping is composed first."""
     with pytest.raises(DuplicateYamlKeyError) as excinfo:
         parse_yaml(text)
 
@@ -531,15 +477,6 @@ def test_parse_yaml_matches_safe_load_for_a_bare_equals_key(text: str) -> None:
     must not construct it directly.
     """
     assert parse_yaml(text) == yaml.safe_load(text)
-
-
-def test_parse_yaml_matches_safe_load_with_two_merge_keys_in_one_mapping() -> None:
-    """Two ``<<`` keys in one mapping are allowed; neither is a repeat."""
-    text = "a: &a {x: 1}\nb: &b {y: 2}\nm:\n  <<: *a\n  <<: *b\n"
-
-    expected = {"a": {"x": 1}, "b": {"y": 2}, "m": {"x": 1, "y": 2}}
-    assert yaml.safe_load(text) == expected
-    assert parse_yaml(text) == expected
 
 
 @pytest.mark.parametrize(
@@ -919,19 +856,34 @@ def _merge_bomb(levels: int) -> str:
     return "\n".join(lines) + "\n"
 
 
-def test_parse_yaml_merge_bomb_is_linear() -> None:
+_MERGE_MESSAGE: Final[str] = (
+    "line {line}, column {column}: a merge key (<<) is not accepted. "
+    "Write the keys out in full, or repeat a whole value with an alias (*name)."
+)
+
+
+def _first_merge_key_position(text: str) -> tuple[int, int]:
+    """The 1-based line and column of the first ``<<`` in ``text``, counted from the text."""
+    index = text.index("<<")
+    line_start = text.rfind("\n", 0, index) + 1
+    return text.count("\n", 0, index) + 1, index - line_start + 1
+
+
+def test_parse_yaml_refuses_a_merge_bomb_quickly() -> None:
     text = _merge_bomb(6)
     assert len(text) == 469
 
     start = time.perf_counter()
-    loaded = parse_yaml(text)
+    with pytest.raises(YamlMergeKeyError) as excinfo:
+        parse_yaml(text)
     elapsed = time.perf_counter() - start
 
     assert elapsed < 1.0
-    assert loaded["b6"] == loaded["b0"]
+    # ``b1: &b1 {<<: ...``: line 2, and the ``<<`` follows the nine characters ``b1: &b1 {``.
+    assert str(excinfo.value) == _MERGE_MESSAGE.format(line=2, column=10)
 
 
-_MERGE_CORPUS = [
+_MERGE_DOCUMENTS = [
     pytest.param(
         "base: &base\n  zzz_synthetic_key: 1\n  other_synthetic_key: 2\n"
         "merged:\n  <<: *base\n  other_synthetic_key: 3\n",
@@ -985,43 +937,178 @@ _MERGE_CORPUS = [
     pytest.param(_merge_bomb(1), id="bomb level 1"),
     pytest.param(_merge_bomb(2), id="bomb level 2"),
     pytest.param(_merge_bomb(3), id="bomb level 3"),
+    pytest.param(
+        "a: &a {k: A}\nb: &b {k: B}\nm: {<<: [*a, *b]}\n", id="merge list, a repeated key"
+    ),
+    pytest.param("m: {<<: [{k: A}, {k: B}]}\n", id="inline merge list"),
+    pytest.param(
+        "a: &a {k: A}\nb: &b {k: B}\nm: {<<: [*a, *b], k: M}\n", id="own key over the merge"
+    ),
+    pytest.param(
+        "a: &a {k: A}\nb: &b {<<: *a, k: B}\nm: {<<: *b}\n",
+        id="a source's own key over its merge",
+    ),
 ]
 
 
-@pytest.mark.parametrize("text", _MERGE_CORPUS)
-def test_parse_yaml_matches_safe_load_on_merges(text: str) -> None:
-    """The differential oracle: same value, and same key order at every level."""
-    loaded = parse_yaml(text)
-    assert loaded == yaml.safe_load(text)
-    assert repr(loaded) == repr(yaml.safe_load(text))
+@pytest.mark.parametrize("text", _MERGE_DOCUMENTS)
+def test_parse_yaml_refuses_a_merge_key_in_a_document_that_once_loaded(text: str) -> None:
+    """Each document held a plain ``<<`` key as its first one, which is the one reported."""
+    line, column = _first_merge_key_position(text)
+
+    with pytest.raises(YamlMergeKeyError) as excinfo:
+        parse_yaml(text)
+
+    assert str(excinfo.value) == _MERGE_MESSAGE.format(line=line, column=column)
 
 
+@pytest.mark.parametrize(
+    ("text", "line", "column"),
+    [
+        # Each position is counted from the literal: the first character of the key node,
+        # which for a tagged key is the tag.
+        pytest.param("m:\n  <<: {a: 1}\n", 2, 3, id="block mapping, plain"),
+        pytest.param("m: {<<: {a: 1}}\n", 1, 5, id="flow mapping"),
+        pytest.param("<<: {a: 1}\n", 1, 1, id="top level"),
+        pytest.param("m:\n  ? <<\n  : {a: 1}\n", 2, 5, id="explicit key"),
+        pytest.param("m: {!!merge <<: {x: 1}}\n", 1, 5, id="tagged scalar key"),
+        pytest.param(
+            "!<tag:yaml.org,2002:merge> zz: {a: 1}\n", 1, 1, id="verbatim merge tag, any text"
+        ),
+        pytest.param("a: &a {x: 1}\nb: &b {y: 2}\nm:\n  <<: [*a, *b]\n", 4, 3, id="merge list"),
+        pytest.param("m:\n  <<: 1\n", 2, 3, id="value that is not a mapping"),
+        # ``m: {`` is four characters and the key node starts at the ``!``: column 5.
+        pytest.param("m: {! <<: {a: 1}}\n", 1, 5, id="non-specific tag"),
+        pytest.param("m: {! '<<': {a: 1}}\n", 1, 5, id="non-specific tag, quoted"),
+        pytest.param("m: [<<: {a: 1}]\n", 1, 5, id="mapping inside a sequence"),
+        pytest.param("m: !!omap\n- <<: {a: 1}\n", 2, 3, id="omap entry"),
+        pytest.param("m: !!pairs\n- <<: 1\n", 2, 3, id="pairs entry"),
+        pytest.param("m: !!set {<<}\n", 1, 11, id="set"),
+        pytest.param("m: {? !!merge {a: 1} : 1}\n", 1, 7, id="mapping key tagged as a merge"),
+        pytest.param("m: {? !!merge [{a: 1}] : 1}\n", 1, 7, id="sequence key tagged as a merge"),
+    ],
+)
+def test_parse_yaml_refuses_a_merge_key(text: str, line: int, column: int) -> None:
+    with pytest.raises(YamlMergeKeyError) as excinfo:
+        parse_yaml(text)
+
+    assert str(excinfo.value) == _MERGE_MESSAGE.format(line=line, column=column)
+    assert isinstance(excinfo.value, ValueError)
+    assert not isinstance(excinfo.value, yaml.YAMLError)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        pytest.param("'<<': 1\n", {"<<": 1}, id="single-quoted"),
+        pytest.param('"<<": 1\n', {"<<": 1}, id="double-quoted"),
+        pytest.param("!!str <<: 1\n", {"<<": 1}, id="str-tagged"),
+        pytest.param("<<x: 1\n", {"<<x": 1}, id="longer plain text"),
+    ],
+)
+def test_parse_yaml_takes_a_quoted_or_str_tagged_merge_spelling_as_text(
+    text: str, expected: dict[str, int]
+) -> None:
+    assert parse_yaml(text) == expected
+
+
+@pytest.mark.parametrize("text", ["x: <<\n", "m: !!merge 1\n", "m: [<<]\n"])
+def test_parse_yaml_keeps_pyyaml_s_error_for_a_merge_tagged_value(text: str) -> None:
+    """Only a mapping key is refused as a merge key; a value keeps PyYAML's own error."""
+    with pytest.raises(yaml.constructor.ConstructorError) as excinfo:
+        parse_yaml(text)
+
+    assert not isinstance(excinfo.value, YamlMergeKeyError)
+    assert "tag:yaml.org,2002:merge" in str(excinfo.value)
+
+
+def test_parse_yaml_reports_a_repeat_before_a_later_merge_key() -> None:
+    with pytest.raises(DuplicateYamlKeyError):
+        parse_yaml("m: {a: 1, a: 2, <<: {b: 1}}\n")
+
+
+def test_parse_yaml_reports_a_merge_key_before_a_later_repeat() -> None:
+    text = (
+        "base: &base\n"
+        "  zzz_synthetic_key: 1\n"
+        "  other_synthetic_key: 2\n"
+        "merged:\n"
+        "  <<: *base\n"
+        "  other_synthetic_key: 3\n"
+        "  other_synthetic_key: 4\n"
+    )
+    with pytest.raises(YamlMergeKeyError) as excinfo:
+        parse_yaml(text)
+
+    assert str(excinfo.value) == _MERGE_MESSAGE.format(line=5, column=3)
+
+
+def test_parse_yaml_reports_a_merge_key_ahead_of_a_later_syntax_error() -> None:
+    """The mapping is composed when it ends, so before the unclosed ``[`` on line 2 is met.
+
+    ``m: {`` is four characters, so the ``<<`` is at line 1, column 5.
+    """
+    with pytest.raises(YamlMergeKeyError) as excinfo:
+        parse_yaml("m: {<<: {a: 1}}\nx: [unclosed\n")
+
+    assert str(excinfo.value) == _MERGE_MESSAGE.format(line=1, column=5)
+    assert not isinstance(excinfo.value, yaml.YAMLError)
+
+
+def test_parse_yaml_reports_a_merge_key_made_through_an_alias_at_the_anchor() -> None:
+    """The key of ``m`` is ``*k``, an alias of the plain ``<<`` on line 1.
+
+    The key node is the anchored one, which starts at the ``&``: ``k: `` is three characters,
+    so line 1, column 4.
+    """
+    with pytest.raises(YamlMergeKeyError) as excinfo:
+        parse_yaml("k: &k <<\nm: {? *k : 1}\n")
+
+    assert str(excinfo.value) == _MERGE_MESSAGE.format(line=1, column=4)
+
+
+def test_parse_yaml_reports_a_nested_merge_key_before_its_parent_s() -> None:
+    """A mapping is composed before the one holding it, so the inner ``<<`` is the one reported.
+
+    The outer ``<<`` is at line 2, column 3. The inner one follows ``  <<: {``, seven
+    characters, so it is at column 8.
+    """
+    with pytest.raises(YamlMergeKeyError) as excinfo:
+        parse_yaml("m:\n  <<: {<<: {a: 1}}\n")
+
+    assert str(excinfo.value) == _MERGE_MESSAGE.format(line=2, column=8)
+
+
+# Keys that read as numbers, booleans and null in more than one spelling, none of them one of
+# the YAML 1.1 octal (``010``) or base-60 (``1:40``) forms the loader reads as text, and none
+# of them ``<<``. It is why ``safe_load`` is a valid oracle for these documents.
 _RANDOM_KEYS = ["1", "1.0", "+1", "0x1", "true", "yes", "~", "null", "a", "'1'"]
 
 
-def _random_merge_document(rng: random.Random) -> str:
+def _random_alias_document(rng: random.Random) -> str:
     lines = []
     for m in range(4):
         keys = rng.sample(_RANDOM_KEYS, rng.randint(1, 3))
         pairs = [f"{key}: v{m}{j}" for j, key in enumerate(keys)]
         if m > 0 and rng.random() < 0.8:
-            earlier = [f"*m{i}" for i in range(m)]
-            chosen = rng.sample(earlier, rng.randint(1, len(earlier)))
-            pairs.insert(rng.randint(0, len(pairs)), f"<<: [{', '.join(chosen)}]")
+            pairs.insert(rng.randint(0, len(pairs)), f"r{m}: *m{rng.randrange(m)}")
         lines.append(f"m{m}: &m{m} {{{', '.join(pairs)}}}")
     return "\n".join(lines) + "\n"
 
 
-def test_parse_yaml_matches_safe_load_on_random_merges() -> None:
+def test_parse_yaml_matches_safe_load_on_random_alias_documents() -> None:
     """Draw documents until 2,000 are accepted; a draw with a repeat is legitimately refused.
 
     Most keys in the list read the same as another once built (``1``, ``1.0``, ``+1``,
-    ``0x1``, ``true`` and ``yes`` are one key), so many draws are refused.
+    ``0x1``, ``true`` and ``yes`` are one key), so many draws are refused. No document holds
+    a merge key, and ``_RANDOM_KEYS`` holds no octal or base-60 spelling, so ``safe_load``
+    reads each document as ``parse_yaml`` does.
     """
     rng = random.Random(7)
     compared = 0
     for _ in range(20_000):
-        text = _random_merge_document(rng)
+        text = _random_alias_document(rng)
+        assert "<<" not in text
         try:
             loaded = parse_yaml(text)
         except DuplicateYamlKeyError:
@@ -1031,59 +1118,6 @@ def test_parse_yaml_matches_safe_load_on_random_merges() -> None:
         if compared == 2_000:
             break
     assert compared >= 1_000
-
-
-@pytest.mark.parametrize(
-    ("spelling", "key"),
-    [
-        pytest.param("alpha_long_key", "alpha_long_key", id="long text key"),
-        pytest.param("y", "y", id="one-character key"),
-        pytest.param("1234", 1234, id="integer key"),
-    ],
-)
-@pytest.mark.parametrize(
-    ("template", "expected"),
-    [
-        pytest.param(
-            "a: &a {@K@: A}\nb: &b {@K@: B}\nm: {<<: [*a, *b]}\n",
-            "A",
-            id="merge list",
-        ),
-        pytest.param(
-            "a: &a {@K@: A}\nb: &b {@K@: B}\nm: {<<: [*b, *a]}\n",
-            "B",
-            id="merge list reversed",
-        ),
-        pytest.param("m: {<<: [{@K@: A}, {@K@: B}]}\n", "A", id="inline merge list"),
-        pytest.param(
-            "a: &a {@K@: A}\nb: &b {@K@: B}\nc: &c {@K@: C}\nm: {<<: [*a, *b, *c]}\n",
-            "A",
-            id="three sources",
-        ),
-        pytest.param(
-            "a: &a {@K@: A}\nb: &b {@K@: B}\nm: {<<: [*a, *b], @K@: M}\n",
-            "M",
-            id="own key over the merge",
-        ),
-        pytest.param(
-            "a: &a {@K@: A}\nb: &b {<<: *a, @K@: B}\nm: {<<: *b}\n",
-            "B",
-            id="a source's own key over its merge",
-        ),
-    ],
-)
-def test_parse_yaml_gives_an_earlier_merge_source_precedence_whatever_the_key(
-    template: str, expected: str, spelling: str, key: object
-) -> None:
-    """Literal expectations from https://yaml.org/type/merge.html, not from ``safe_load``.
-
-    It says a merged pair is inserted "unless the key already exists in it", and "Keys in
-    mapping nodes earlier in the sequence override keys specified in later mapping nodes."
-    Under PyYAML 6.0.4 the later source in a merge list won for the two longer keys here
-    (https://github.com/yaml/pyyaml/issues/1013).
-    """
-    text = template.replace("@K@", spelling)
-    assert parse_yaml(text)["m"] == {key: expected}
 
 
 _REPO_ROOT: Final = Path(__file__).resolve().parents[2]
@@ -2160,7 +2194,6 @@ _CYCLE_MESSAGE: Final[str] = (
         pytest.param("a: &x [1, [2, *x]]\n", "at a.1.1", id="two-levels-down"),
         pytest.param("top: &t\n  b: *t\n", "at top.b", id="block-mapping"),
         pytest.param("a: &x {b: [*x]}\nc: *x\n", "at a.b.0", id="mapping-through-a-list"),
-        pytest.param("a: &x {b: 1, c: {<<: *x}}\n", "at a.c.c", id="through-a-merge"),
         pytest.param("a: &x !!pairs [{k: *x}]\n", "at a.0.1", id="pairs-in-itself"),
     ],
 )
@@ -2316,24 +2349,36 @@ def _merge_reordered_chain(levels: int) -> str:
     return "\n".join(lines) + "\n"
 
 
-def test_a_chain_of_aliases_too_deep_to_freeze_is_refused(tmp_path: Path) -> None:
-    path = _write_federal(tmp_path, _merge_reordered_chain(sys.getrecursionlimit()))
+@pytest.mark.parametrize(
+    ("text", "line", "column"),
+    [
+        pytest.param("m:\n  <<: {a: 1}\n", 2, 3, id="a plain one"),
+        # ``a: &x {b: 1, c: {`` is seventeen characters, so the ``<<`` is at column 18.
+        pytest.param("a: &x {b: 1, c: {<<: *x}}\n", 1, 18, id="through-a-merge"),
+        # The key is on the line after the ``levels`` anchors and the ``m:`` line, so on line
+        # ``levels + 2``, indented two characters.
+        pytest.param(_merge_reordered_chain(10), 12, 3, id="a short reordered chain"),
+        pytest.param(
+            _merge_reordered_chain(sys.getrecursionlimit()),
+            sys.getrecursionlimit() + 2,
+            3,
+            id="a reordered chain as deep as the recursion limit",
+        ),
+    ],
+)
+def test_a_merge_key_in_a_parameter_file_is_refused(
+    tmp_path: Path, text: str, line: int, column: int
+) -> None:
+    path = _write_federal(tmp_path, text)
 
+    start = time.perf_counter()
     with pytest.raises(MalformedParamFileError) as excinfo:
         load_year(2030, tmp_path)
+    elapsed = time.perf_counter() - start
 
-    assert str(excinfo.value) == f"{path}: " + _TOO_DEEP_MESSAGE.format(place="at the top level")
-    assert isinstance(excinfo.value.__cause__, MalformedParamFileError)
-    assert isinstance(excinfo.value.__cause__.__cause__, RecursionError)
-
-
-def test_a_short_merge_reordered_chain_of_aliases_loads(tmp_path: Path) -> None:
-    _write_federal(tmp_path, _merge_reordered_chain(10))
-
-    federal = load_year(2030, tmp_path)["federal"]
-
-    assert federal.get("m.deep") is federal.get("m.k9")
-    assert federal.get("m.k1") == ((1,),)
+    assert elapsed < 5.0
+    assert str(excinfo.value) == f"{path}: " + _MERGE_MESSAGE.format(line=line, column=column)
+    assert isinstance(excinfo.value.__cause__, YamlMergeKeyError)
 
 
 def test_too_deep_to_freeze_is_reported_at_the_place_given() -> None:

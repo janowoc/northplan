@@ -423,30 +423,38 @@ def test_parse_does_not_take_a_quoted_or_tagged_merge_key_for_a_merge(spelling: 
     assert list(result["mapping"]["assumptions"]["asset_classes"]) == ["<<", "bonds"]
 
 
-def test_parse_notices_anchors_aliases_and_merge_keys() -> None:
+def test_parse_notices_anchors_and_aliases() -> None:
     anchor = changed(EXAMPLE_TEXT, "household:", "household: &h")
-    merged = changed(
-        EXAMPLE_TEXT,
-        "    withdrawal:\n",
-        "    withdrawal:\n      <<: {fill_pension_credit: true}\n",
-    )
     assert parse(anchor, params_root=ROOT)["notices"] == [FLATTENED]
-    assert parse(merged, params_root=ROOT)["notices"] == [FLATTENED]
     assert parse(EXAMPLE_TEXT, params_root=ROOT)["notices"] == []
 
 
 @pytest.mark.parametrize(
     "line",
     [
+        "      <<: {fill_pension_credit: true}\n",
         "      !!merge <<: {fill_pension_credit: true}\n",
         "      !<tag:yaml.org,2002:merge> zz: {fill_pension_credit: true}\n",
     ],
 )
-def test_parse_notices_a_merge_key_written_with_a_tag(line: str) -> None:
+def test_parse_refuses_a_merge_key_however_it_is_written(line: str) -> None:
+    """The line is inserted under ``withdrawal:``, so it is the line after that one, and its
+    key starts after the six spaces of indent: column 7, at the tag when there is one.
+    """
     text = changed(EXAMPLE_TEXT, "    withdrawal:\n", "    withdrawal:\n" + line)
+    line_number = text[: text.index(line)].count("\n") + 1
     result = parse(text, params_root=ROOT)
-    assert result["errors"] == []
-    assert result["notices"] == [FLATTENED]
+    assert result["mapping"] is None
+    assert result["notices"] == []
+    assert result["errors"] == [
+        {
+            "loc": [],
+            "message": (
+                f"the text: line {line_number}, column 7: a merge key (<<) is not accepted. "
+                "Write the keys out in full, or repeat a whole value with an alias (*name)."
+            ),
+        }
+    ]
 
 
 # --- emit -----------------------------------------------------------------------------

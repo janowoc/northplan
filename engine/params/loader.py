@@ -27,11 +27,9 @@ are the nominal figures as published for that tax year.
 A mapping or an ordered map (``!!omap``) that repeats a key is refused: YAML
 forbids it, but PyYAML accepts it and keeps the last value without a word.
 :func:`parse_yaml` is the one parser for hand-edited
-YAML, so the refusal is the same everywhere it is used; a merge key (``<<``)
-is not a repeat. Two keys that read the same once stored as text (``65`` and
-``"65"``) are refused too, because every key is stored as text. A merged mapping
-keeps one pair per key, as construction would, so merge keys cannot multiply a
-document's size.
+YAML, so the refusal is the same everywhere it is used. A merge key (``<<``) is
+refused too. Two keys that read the same once stored as text (``65`` and
+``"65"``) are refused as well, because every key is stored as text.
 
 Two YAML 1.1 number forms that YAML 1.2 dropped are not read as numbers. A plain scalar
 SafeLoader reads as octal (``010``, ``07``) or in base 60 (``1:40``, ``1:30.5``) is loaded as
@@ -82,6 +80,7 @@ __all__ = [
     "ParamYear",
     "ParamYearMissingError",
     "YamlConstructionError",
+    "YamlMergeKeyError",
     "check_params_root",
     "integer_value",
     "is_finite",
@@ -94,8 +93,12 @@ __all__ = [
 #: key. SafeLoader loads such a key as its text.
 _VALUE_TAG: Final[str] = "tag:yaml.org,2002:value"
 
+#: The YAML 1.1 merge tag, which PyYAML's resolver gives a plain ``<<`` key. A mapping key
+#: with this tag, of any node kind, is refused. A YAML tag, not a tax constant.
+_MERGE_TAG: Final[str] = "tag:yaml.org,2002:merge"
+
 #: The scalar tags whose keys the check builds early. A value-tagged key is
-#: compared by its text; any other tag (merge, a collection tag, an unknown
+#: compared by its text; any other tag (a collection tag, an unknown
 #: tag) is left to SafeLoader's own construction. They are YAML tags, not tax
 #: constants.
 _SCALAR_KEY_TAGS: Final[frozenset[str]] = frozenset(
@@ -179,13 +182,13 @@ class ParamFileMissingError(ParamError):
 class MalformedParamFileError(ParamError):
     """A parameter file exists but cannot be read as one YAML mapping.
 
-    An empty file is *not* malformed — a stub awaiting hand-entered values is
-    the expected state of a new tax year. A file that is invalid YAML, whose
-    top level is a list or a scalar, that repeats a key within a mapping, whose mapping holds
-    two keys that are the same once read as text, or that holds a mapping key that is neither a
-    ``str`` nor an ``int``, an integer with more digits than Python will write in decimal, a set, a
-    value that contains itself through a YAML alias, or a value nested too deeply, through YAML
-    aliases, to be frozen, is malformed.
+    An empty file is *not* malformed — a stub awaiting hand-entered values is the expected state of
+    a new tax year. A file that is invalid YAML, whose top level is a list or a scalar, that uses a
+    merge key (``<<``), that repeats a key within a mapping, whose mapping holds two keys that are
+    the same once read as text, or that holds a mapping key that is neither a ``str`` nor an
+    ``int``, an integer with more digits than Python will write in decimal, a set, a value that
+    contains itself through a YAML alias, or a value nested too deeply, through YAML aliases, to be
+    frozen, is malformed.
     """
 
 
@@ -204,6 +207,10 @@ class DuplicateYamlKeyError(ValueError):
 
     YAML forbids it, and PyYAML accepts it by keeping the last value.
     """
+
+
+class YamlMergeKeyError(ValueError):
+    """A mapping uses a YAML merge key (``<<``), which northplan does not accept."""
 
 
 class YamlConstructionError(yaml.YAMLError):
@@ -325,15 +332,14 @@ def shown_value(value: Any) -> str:
 
 
 class _UniqueKeyLoader(yaml.SafeLoader):
-    """``yaml.SafeLoader`` that refuses a mapping node that repeats a scalar key.
+    """``yaml.SafeLoader`` that refuses a mapping node with a merge key or a repeated scalar key.
 
-    Checked when the node is composed, before merge flattening rewrites nodes
-    in place. Only a key whose tag is in ``_SCALAR_KEY_TAGS`` is built and
-    compared; a value-tagged key (``=``) is compared by its text. Every other
-    key, including a merge key, is left to SafeLoader's own construction.
-    An ordered map (``!!omap``) that repeats a key is refused the same way. After
-    merge flattening a mapping keeps one pair per key, with keys compared as
-    construction compares them (``1`` and ``1.0`` are one key).
+    Checked when the node is composed. A key whose tag is the merge tag, of any node kind,
+    raises :class:`YamlMergeKeyError`. Otherwise only a key whose tag is in
+    ``_SCALAR_KEY_TAGS`` is built and compared; a value-tagged key (``=``) is compared by its
+    text. Every other key is left to SafeLoader's own construction. Within one mapping the
+    first offending key in key order is the one reported. An ordered map (``!!omap``) that
+    repeats a key is refused the same way.
     Its int and float resolvers and constructors read numbers as the module docstring says;
     SafeLoader's own tables are left as they are.
     """
@@ -344,6 +350,12 @@ class _UniqueKeyLoader(yaml.SafeLoader):
         node = super().compose_mapping_node(anchor)
         seen: set[Any] = set()
         for key_node, _ in node.value:
+            if key_node.tag == _MERGE_TAG:
+                raise YamlMergeKeyError(
+                    f"line {key_node.start_mark.line + 1}, column "
+                    f"{key_node.start_mark.column + 1}: a merge key (<<) is not accepted. "
+                    "Write the keys out in full, or repeat a whole value with an alias (*name)."
+                )
             if not isinstance(key_node, yaml.ScalarNode):
                 continue
             if key_node.tag == _VALUE_TAG:
@@ -361,33 +373,6 @@ class _UniqueKeyLoader(yaml.SafeLoader):
                 )
             seen.add(key)
         return node
-
-    def flatten_mapping(self, node: yaml.MappingNode) -> None:
-        """Merge as PyYAML does, then keep one pair per key.
-
-        A key keeps the position of its first occurrence and the value of its
-        last, which is the dict construction would build. Without this, a merge
-        list is multiplied by its fan-out at each level of nesting.
-        """
-        super().flatten_mapping(node)
-        index: dict[Any, int] = {}
-        pairs: list[tuple[yaml.Node, yaml.Node]] = []
-        for key_node, value_node in node.value:
-            identity: Any
-            if isinstance(key_node, yaml.ScalarNode):
-                if key_node.tag in _SCALAR_KEY_TAGS:
-                    identity = ("k", self.construct_object(key_node))
-                else:
-                    identity = ("t", key_node.tag, key_node.value)
-            else:
-                identity = ("i", id(key_node))
-            if identity in index:
-                pairs[index[identity]] = (pairs[index[identity]][0], value_node)
-            else:
-                index[identity] = len(pairs)
-                pairs.append((key_node, value_node))
-        if len(pairs) != len(node.value):
-            node.value = pairs
 
     def construct_yaml_omap(self, node: yaml.Node) -> Iterator[Any]:
         """Refuse a repeated key in an ordered map, then build it as SafeLoader does."""
@@ -448,7 +433,7 @@ _UniqueKeyLoader.add_constructor(_FLOAT_TAG, _UniqueKeyLoader.construct_yaml_flo
 
 
 def parse_yaml(text: str) -> Any:
-    """Parse ``text`` as YAML, refusing a mapping that repeats a key.
+    """Parse ``text`` as YAML, refusing a merge key and a mapping that repeats a key.
 
     Args:
         text: YAML document text.
@@ -460,9 +445,13 @@ def parse_yaml(text: str) -> Any:
     Raises:
         DuplicateYamlKeyError: If one mapping, or one ordered map (``!!omap``), in ``text``
             repeats a key. Keys are compared as built, so ``1``, ``1.0`` and ``true`` are one
-            key. A merge key (``<<``) is never counted, even when a mapping has two. A
-            ``ValueError``, not a :class:`yaml.YAMLError`. The message shows the key's repr cut
-            at 40 characters, in hex for an int too long to write in decimal.
+            key. A ``ValueError``, not a :class:`yaml.YAMLError`. The message shows the key's
+            repr cut at 40 characters, in hex for an int too long to write in decimal.
+        YamlMergeKeyError: If a mapping key in ``text`` carries the merge tag: a plain ``<<``
+            (also written ``? <<``), a ``<<`` with the non-specific tag ``!``, quoted or not, or
+            any key, of any node kind, tagged ``!!merge``. A ``ValueError``, not a
+            :class:`yaml.YAMLError`. The message gives the line and column. A quoted ``'<<'``
+            with no tag, or ``!!str <<``, is text and loads.
         YamlConstructionError: If PyYAML raises anything other than a :class:`yaml.YAMLError`
             while building the document, such as a malformed scalar or nesting too deep to
             build. The original exception is its ``__cause__``. The message quotes that
@@ -472,14 +461,14 @@ def parse_yaml(text: str) -> Any:
             same marks, whose ``__cause__`` is the original; an error with no such field is
             raised unchanged.
 
-    A malformed key or a repeated key in a nested mapping may be reported
-    ahead of a syntax error later in the text, and a repeat made through an
-    alias key is reported at the alias's anchor. The message does not name a
+    A malformed key, a repeated key or a merge key in a nested mapping may be reported
+    ahead of a syntax error later in the text, and a repeat or a merge key made through an
+    alias key is reported where the anchored node starts. The message does not name a
     file; a caller that has one prefixes it.
     """
     try:
         return yaml.load(text, Loader=_UniqueKeyLoader)
-    except DuplicateYamlKeyError:
+    except (DuplicateYamlKeyError, YamlMergeKeyError):
         raise
     except yaml.MarkedYAMLError as exc:
         fields = (exc.context, exc.problem, exc.note)
@@ -989,7 +978,7 @@ def _read_yaml(path: Path) -> Mapping[str, Any]:
 
     try:
         raw = parse_yaml(text)
-    except DuplicateYamlKeyError as exc:
+    except (DuplicateYamlKeyError, YamlMergeKeyError) as exc:
         raise MalformedParamFileError(f"{path}: {exc}") from exc
     except yaml.YAMLError as exc:
         raise MalformedParamFileError(f"{path} is not valid YAML: {exc}") from exc
@@ -1085,8 +1074,8 @@ def load_year(year: int, root: Path | str = DEFAULT_PARAMS_ROOT) -> ParamYear:
         ParamFileMissingError: If a file in the directory exists but the
             operating system cannot open or read it.
         MalformedParamFileError: If any file in the directory is not valid
-            UTF-8, is not valid YAML, is not a YAML mapping, repeats a key
-            within a mapping, holds two keys in one mapping that are the
+            UTF-8, is not valid YAML, is not a YAML mapping, uses a merge key (``<<``),
+            repeats a key within a mapping, holds two keys in one mapping that are the
             same once read as text, or holds a mapping key that is neither a ``str`` nor an
             ``int``, an integer with more digits than Python will write in decimal, a set, a
             value that contains itself through a YAML alias, or a value nested too deeply,

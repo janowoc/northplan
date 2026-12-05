@@ -34,7 +34,13 @@ from engine.core.build import build_initial_state
 from engine.core.indexation import real_year
 from engine.core.mortality import months_to_terminal
 from engine.core.state import DEATH_NOT_DRAWN
-from engine.params.loader import ParamYear, YamlConstructionError, load_year, parse_yaml
+from engine.params.loader import (
+    ParamYear,
+    YamlConstructionError,
+    YamlMergeKeyError,
+    load_year,
+    parse_yaml,
+)
 from engine.policy.build import expand_grid
 from engine.scenario import (
     InvalidScenarioError,
@@ -1157,9 +1163,22 @@ def test_a_binary_key_inside_pairs_is_not_checked_for_text() -> None:
         )
 
 
-def test_a_merged_key_is_checked_before_a_key_written_before_the_merge() -> None:
+def test_a_merge_key_in_a_scenario_is_refused() -> None:
+    """The inner mapping, whose ``!!binary`` key is not a merge, is composed first; then the
+    outer mapping's ``<<`` is refused. The text is appended after ``EXAMPLE_TEXT``'s last
+    line, and ``x: {2: 3, `` is ten characters, so the key is at column 11.
+    """
+    assert EXAMPLE_TEXT.endswith("\n")
+    line = EXAMPLE_TEXT.count("\n") + 1
     text = EXAMPLE_TEXT + "x: {2: 3, <<: {!!binary YQ==: 1}}\n"
-    assert refusal(text) == "request body: key b'a' in the mapping at x" + KEY_TAIL
+
+    assert refusal(text) == (
+        f"request body: line {line}, column 11: a merge key (<<) is not accepted. "
+        "Write the keys out in full, or repeat a whole value with an alias (*name)."
+    )
+    with pytest.raises(MalformedScenarioFileError) as caught:
+        scenario_from_text(text, "request body", syntax="yaml")
+    assert isinstance(caught.value.__cause__, YamlMergeKeyError)
 
 
 def test_a_deep_and_wide_document_is_walked_in_bounded_memory() -> None:

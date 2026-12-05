@@ -37,7 +37,7 @@ from typing import Any, Literal
 import yaml
 from pydantic import ValidationError
 
-from engine.params.loader import DuplicateYamlKeyError, parse_yaml
+from engine.params.loader import DuplicateYamlKeyError, YamlMergeKeyError, parse_yaml
 from engine.scenario.schema import Scenario
 
 __all__ = [
@@ -58,7 +58,7 @@ __all__ = [
 # How much a scenario document may hold once each alias is expanded: values (the
 # committed example holds 140) and characters of text, counting every string, every
 # text or bytes key and every alias repeat (the example holds about 1,200). Merge keys are
-# bounded in the parser, engine.params.loader.parse_yaml.
+# refused by the parser, engine.params.loader.parse_yaml.
 MAX_DOCUMENT_VALUES = 100_000
 MAX_DOCUMENT_CHARACTERS = 1_000_000
 
@@ -141,14 +141,13 @@ def load_scenario(path: str | Path) -> Scenario:
         ScenarioFileUnreadableError: The read fails with any other ``OSError``, such as
             EACCES, ELOOP or ENAMETOOLONG. The message gives the operating system's reason,
             or the exception's own text when it carries none.
-        MalformedScenarioFileError: Not valid UTF-8, not parseable as YAML,
-            top level is not a mapping, a mapping repeats a key, the document
+        MalformedScenarioFileError: Not valid UTF-8, not parseable as YAML, top level is not
+            a mapping, a mapping repeats a key or uses a merge key (``<<``), the document
             refers to itself through a YAML alias, or it holds more than
-            ``MAX_DOCUMENT_VALUES`` values counting each value an alias repeats,
-            or more than ``MAX_DOCUMENT_CHARACTERS`` characters of text counting
-            text and bytes keys and each string an alias repeats; or a mapping key
-            is not text (an ``!!omap`` or ``!!pairs`` key aside), or a value is a set
-            (``!!set``).
+            ``MAX_DOCUMENT_VALUES`` values counting each value an alias repeats, or more
+            than ``MAX_DOCUMENT_CHARACTERS`` characters of text counting text and bytes keys
+            and each string an alias repeats; or a mapping key is not text (an ``!!omap`` or
+            ``!!pairs`` key aside), or a value is a set (``!!set``).
         InvalidScenarioError: Parsed, but a validation rule rejects it. The
             message names the offending field and this file.
     """
@@ -389,16 +388,17 @@ def scenario_from_text(text: str, source: str, *, syntax: Literal["yaml", "json"
 
     Raises:
         ValueError: ``syntax`` is neither ``"yaml"`` nor ``"json"``.
-        MalformedScenarioFileError: Not parseable in ``syntax`` (for JSON, including
-            text Python refuses: an integer over the digit limit, nesting too deep),
-            or the top level is not a mapping, or the document refers to itself
-            through a YAML alias, or it holds more than ``MAX_DOCUMENT_VALUES``
-            values counting each value an alias repeats, or more than
-            ``MAX_DOCUMENT_CHARACTERS`` characters of text counting text and bytes
-            keys and each string an alias repeats, or a mapping key is not text (an
-            ``!!omap`` or ``!!pairs`` key aside), or a value is a set (``!!set``). Only
-            the first such key or set, in the order the parsed document holds them, is
-            reported.
+        MalformedScenarioFileError: Not parseable in ``syntax`` (for JSON, including text
+            Python refuses: an integer over the digit limit, nesting too deep), or the YAML
+            uses a merge key (``<<``), which, like a repeated key, is found while the text
+            is parsed and so before the checks on the parsed document that follow in this
+            entry; or the top level is not a mapping, or the document refers to itself
+            through a YAML alias, or it holds more than ``MAX_DOCUMENT_VALUES`` values
+            counting each value an alias repeats, or more than ``MAX_DOCUMENT_CHARACTERS``
+            characters of text counting text and bytes keys and each string an alias
+            repeats, or a mapping key is not text (an ``!!omap`` or ``!!pairs`` key aside),
+            or a value is a set (``!!set``). Only the first such key or set, in the order
+            the parsed document holds them, is reported.
         DuplicateKeyError: A mapping repeats a key (a subclass of the above).
         InvalidScenarioError: Parsed, but a validation rule rejects it. The message
             lists at most ``MAX_REPORTED_ERRORS`` errors, and says how many more there are.
@@ -415,6 +415,8 @@ def scenario_from_text(text: str, source: str, *, syntax: Literal["yaml", "json"
             values = parse_yaml(text)
         except DuplicateYamlKeyError as exc:
             raise DuplicateKeyError(f"{source}: {exc}") from exc
+        except YamlMergeKeyError as exc:
+            raise MalformedScenarioFileError(f"{source}: {exc}") from exc
         except yaml.YAMLError as exc:
             raise MalformedScenarioFileError(f"{source} is not valid YAML: {exc}") from exc
     else:

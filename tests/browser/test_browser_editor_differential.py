@@ -92,7 +92,7 @@ CASES = [
         200,
     ),
     Case(
-        "parse-merge-key-flattened",
+        "parse-merge-key-refused",
         "parse",
         parse_of(
             replaced(

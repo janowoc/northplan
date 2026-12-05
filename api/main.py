@@ -37,14 +37,14 @@ loop.
 
 The server is for one household. It bounds what one request can cost (the body's size,
 the run's paths and candidates, one run at a time, and the scenario parser's caps on
-aliases, merge keys and text), so that a mistake cannot exhaust a laptop. A request is
-served when its connection comes from a loopback address and its Host is localhost,
-127.0.0.1 or [::1], or when it carries ``TOKEN`` as the password of HTTP Basic
-authentication, under any user name and any Host. The Host condition stops a web page
-from reaching the server by DNS rebinding. The peer address is the socket's:
-``northplan-serve`` runs uvicorn with proxy headers off. ``TOKEN`` is None unless
-``northplan-serve`` set it, and then only a loopback client is served. Over plain HTTP
-the token and the scenario cross the network unencrypted.
+aliases and text), so that a mistake cannot exhaust a laptop. A request is served when
+its connection comes from a loopback address and its Host is localhost, 127.0.0.1 or
+[::1], or when it carries ``TOKEN`` as the password of HTTP Basic authentication, under
+any user name and any Host. The Host condition stops a web page from reaching the server
+by DNS rebinding. The peer address is the socket's: ``northplan-serve`` runs uvicorn
+with proxy headers off. ``TOKEN`` is None unless ``northplan-serve`` set it, and then
+only a loopback client is served. Over plain HTTP the token and the scenario cross the
+network unencrypted.
 """
 
 from __future__ import annotations

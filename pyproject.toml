@@ -13,7 +13,9 @@ requires-python = ">=3.12"
 
 dependencies = [
     "numpy>=2.0",
-    # 6.0.4 resolves merge keys wrongly: https://github.com/yaml/pyyaml/issues/1013
+    # 6.0.4 resolves merge keys wrongly: https://github.com/yaml/pyyaml/issues/1013. parse_yaml
+    # refuses merge keys (#150), so the bug cannot reach it; the exclusion stays until 6.0.4's
+    # other changes are checked.
     "pyyaml>=6.0,!=6.0.4",
     "pydantic>=2.7",
     "fastapi>=0.115",
