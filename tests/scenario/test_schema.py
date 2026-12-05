@@ -41,6 +41,7 @@ from engine.scenario import (
     Assumptions,
     InvalidScenarioError,
     PolicySpec,
+    Resp,
     Scenario,
     load_scenario,
     resolve_policy_path,
@@ -1033,6 +1034,80 @@ def test_every_rejection_has_its_own_case_id() -> None:
     ids = [case.id for case in REJECTIONS] + [case.id for case in ACCEPTANCES]
 
     assert len(ids) == len(set(ids)), sorted({name for name in ids if ids.count(name) > 1})
+
+
+# --- An RESP may hold less than was put in -----------------------------------
+
+
+def test_resp_income_may_be_negative() -> None:
+    resp = Resp(subscriber="a", contributions=1000.0, grants=200.0, income=-300.0)
+
+    assert resp.income == -300.0
+
+
+def test_resp_value_of_exactly_zero_loads() -> None:
+    # 100 + 50 + -150 is exactly zero in floating point.
+    resp = Resp(subscriber="a", contributions=100.0, grants=50.0, income=-150.0)
+
+    assert resp.contributions + resp.grants + resp.income == 0.0
+
+
+def test_resp_value_below_zero_is_refused() -> None:
+    # 100 + 50 + -150.5 = -0.5, exactly representable.
+    with pytest.raises(pydantic.ValidationError) as excinfo:
+        Resp(subscriber="a", contributions=100.0, grants=50.0, income=-150.5)
+
+    message = str(excinfo.value)
+    assert "contributions (100.0) + grants (50.0) + income (-150.5) = -0.5" in message
+    assert "may not be below zero" in message
+
+
+@pytest.mark.parametrize(
+    ("contributions", "grants", "income"),
+    [(0.7, 0.1, -0.8), (24000.35, 4800.1, -28800.45)],
+)
+def test_resp_amounts_that_cancel_exactly_load(
+    contributions: float, grants: float, income: float
+) -> None:
+    # Premise: in floating point these sum to a little below zero.
+    assert contributions + grants + income < 0
+
+    resp = Resp(subscriber="a", contributions=contributions, grants=grants, income=income)
+
+    assert resp.income == income
+
+
+def test_resp_value_a_tenth_of_a_micro_dollar_below_zero_is_refused() -> None:
+    # The sum of the amounts as written in decimal: -0.0000001.
+    with pytest.raises(pydantic.ValidationError, match="may not be below zero"):
+        Resp(subscriber="a", contributions=100.0, grants=0.0, income=-100.0000001)
+
+
+def test_resp_value_below_zero_by_less_than_decimal_precision_is_refused() -> None:
+    # The exact sum is -3e-32, beyond the 28 significant digits Python's default
+    # decimal context keeps.
+    with pytest.raises(pydantic.ValidationError, match="may not be below zero"):
+        Resp(
+            subscriber="a",
+            contributions=1.0,
+            grants=1.9999999999999997e-16,
+            income=-1.0000000000000002,
+        )
+
+
+def test_resp_refusal_message_shows_the_exact_sum() -> None:
+    with pytest.raises(pydantic.ValidationError) as excinfo:
+        Resp(subscriber="a", contributions=100.0, grants=50.0, income=-150.01)
+
+    message = str(excinfo.value)
+    assert "= -0.01" in message
+    assert "-0.0099999" not in message
+
+
+@pytest.mark.parametrize("income", [float("nan"), float("inf"), float("-inf")])
+def test_resp_income_must_be_finite(income: float) -> None:
+    with pytest.raises(pydantic.ValidationError, match="income"):
+        Resp(subscriber="a", contributions=1000.0, grants=200.0, income=income)
 
 
 # --- Every float in the schema is finite ------------------------------------

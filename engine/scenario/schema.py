@@ -27,8 +27,10 @@ them to real dollars.
 **Amounts are what the household has, not what the rules allow.** Contribution
 room and the two years of net income are scenario inputs because they depend
 on a filing history the model does not have. The schema checks that a number is
-finite, non-negative and self-consistent; it never checks a number against a
-statutory limit, since those live in ``params/`` for a particular year.
+finite, non-negative where a negative has no meaning (an RESP's ``income`` may
+be negative; the plan's value may not), and self-consistent; it never checks a
+number against a statutory limit, since those live in ``params/`` for a
+particular year.
 
 What this module deliberately does not validate:
 
@@ -49,6 +51,7 @@ What this module deliberately does not validate:
 
 from __future__ import annotations
 
+import fractions
 from collections.abc import Mapping
 from itertools import pairwise
 from types import MappingProxyType
@@ -832,9 +835,16 @@ class Resp(_Base):
             person in the household: the accumulated income payment on a
             wind-up is taxed to them, so the wrong id sends a tax bill to the
             wrong return.
-        contributions: Contributions made to date, real dollars.
-        grants: Grant received to date, real dollars.
-        income: Accumulated income to date, real dollars.
+        contributions: Contributions the plan holds, real dollars. Also taken
+            as the contributions made over the plan's life
+            (``docs/limitations.md`` L63).
+        grants: Grant the plan holds, real dollars. Also taken as the grant
+            paid over the plan's life (L63).
+        income: Accumulated income, real dollars. Negative when the plan is
+            worth less than its contributions and grants. The plan's value,
+            ``contributions + grants + income``, may not be below zero; it is
+            summed exactly over each amount's shortest decimal form, not as
+            floats.
         grant_room_carried: The unused grant room available on 1 January of
             the start year after that year's grant, in grant dollars — an
             amount of grant, not of contribution.
@@ -846,21 +856,37 @@ class Resp(_Base):
     )
     contributions: Money = Field(
         default=0.0,
-        description="Contributions made to date, in real dollars.",
+        description="Contributions the plan holds, in real dollars.",
     )
     grants: Money = Field(
         default=0.0,
-        description="Grants received to date, in real dollars.",
+        description="Grants the plan holds, in real dollars.",
     )
-    income: Money = Field(
+    income: Finite = Field(
         default=0.0,
-        description="Investment income accumulated to date, in real dollars.",
+        description="Investment income accumulated in the plan, in real dollars. Negative "
+        "when the plan is worth less than its contributions and grants; the three together "
+        "may not be below zero.",
     )
     grant_room_carried: Money = Field(
         default=0.0,
         description="Unused grant room on 1 January of the start year, after that year's new "
         "room. An amount of grant, not of contribution.",
     )
+
+    @model_validator(mode="after")
+    def _check_value_not_negative(self) -> Self:
+        value = (
+            fractions.Fraction(repr(self.contributions))
+            + fractions.Fraction(repr(self.grants))
+            + fractions.Fraction(repr(self.income))
+        )
+        if value < 0:
+            raise ValueError(
+                f"resp: contributions ({self.contributions}) + grants ({self.grants}) + "
+                f"income ({self.income}) = {float(value)}; the plan's value may not be below zero."
+            )
+        return self
 
 
 class Education(_Base):

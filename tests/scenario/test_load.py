@@ -53,6 +53,7 @@ from engine.scenario import (
     check_lifespan,
     check_locked_in,
     check_province,
+    check_resp_maximums,
     check_start_ages,
     load_scenario,
 )
@@ -447,7 +448,7 @@ def test_the_couple_loads() -> None:
 
 
 def test_the_couple_passes_the_run_opening_checks(params: ParamYear) -> None:
-    """None of the five checks that gate a run refuses this household."""
+    """None of the six checks that gate a run refuses this household."""
     scenario = load_scenario(COUPLE)
 
     check_province(scenario, params)  # must not raise
@@ -455,6 +456,7 @@ def test_the_couple_passes_the_run_opening_checks(params: ParamYear) -> None:
     check_lifespan(scenario, params)  # must not raise
     check_locked_in(scenario, params)  # must not raise
     check_ceiling_bracket(scenario, params)  # must not raise
+    check_resp_maximums(scenario, params)  # must not raise
 
 
 def test_the_couple_exercises_what_it_is_for() -> None:

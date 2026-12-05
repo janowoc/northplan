@@ -10,8 +10,9 @@ parameter year and runs the load-time guards
 (:func:`~engine.scenario.province.check_province`,
 :func:`~engine.scenario.start_ages.check_start_ages`,
 :func:`~engine.scenario.lifespan.check_lifespan`,
-:func:`~engine.scenario.locked_in.check_locked_in`, and
-:func:`~engine.scenario.ceiling_bracket.check_ceiling_bracket`) on the
+:func:`~engine.scenario.locked_in.check_locked_in`,
+:func:`~engine.scenario.ceiling_bracket.check_ceiling_bracket`, and
+:func:`~engine.scenario.resp_maximums.check_resp_maximums`) on the
 expansion; then it checks the parameter year's shape -- ``resp``'s reach-back,
 via :func:`~engine.accounts.resp.governing_income_year_offset` -- and builds the
 market inputs and the common random numbers every candidate policy shares.
@@ -59,6 +60,7 @@ from engine.scenario.lifespan import check_lifespan
 from engine.scenario.load import ScenarioError
 from engine.scenario.locked_in import check_locked_in
 from engine.scenario.province import check_province
+from engine.scenario.resp_maximums import check_resp_maximums
 from engine.scenario.schema import PolicySpec, Scenario
 from engine.scenario.start_ages import check_start_ages
 
@@ -120,8 +122,9 @@ def check_scenario(
 
     Raises on the first failure, in this order: the run's size, before the grid is
     expanded; the grid's expansion; ``load_params``; the province; the start ages; the
-    lifespan; the locked-in accounts; the ceiling bracket. A guard's lookups in the parameter
-    year, and its check of that year against ``start_year``, fail within the guard's own step.
+    lifespan; the locked-in accounts; the ceiling bracket; the RESP maximums. A guard's
+    lookups in the parameter year, and its check of that year against ``start_year``, fail
+    within the guard's own step.
 
     Args:
         scenario: The scenario as loaded (grid may be non-empty).
@@ -161,6 +164,8 @@ def check_scenario(
         engine.scenario.ceiling_bracket.CeilingBracketNotAllowedError: A withdrawal
             ``taxable_ceiling_bracket`` with no federal bracket edge at that index in the
             parameter year.
+        engine.scenario.resp_maximums.RespMaximumError: A beneficiary whose opening RESP
+            contributions or grants are above a lifetime maximum of the parameter year.
     """
     paths = paths if paths is not None else scenario.n_paths
     candidates = len(scenario.policies) * math.prod(len(v) for v in scenario.grid.values())
@@ -188,6 +193,7 @@ def check_scenario(
     check_lifespan(expanded, params)
     check_locked_in(expanded, params)
     check_ceiling_bracket(expanded, params)
+    check_resp_maximums(expanded, params)
     return expanded, params
 
 
@@ -239,6 +245,8 @@ def prepare_run(
         engine.scenario.ceiling_bracket.CeilingBracketNotAllowedError: A withdrawal
             ``taxable_ceiling_bracket`` with no federal bracket edge at that index in the
             parameter year.
+        engine.scenario.resp_maximums.RespMaximumError: A beneficiary whose opening RESP
+            contributions or grants are above a lifetime maximum of the parameter year.
         RunTooLargeError: More than ``MAX_PATHS`` paths, more than
             ``MAX_CANDIDATES`` candidate policies, or more than
             ``MAX_CANDIDATE_PATHS`` candidate policies times paths. Checked before

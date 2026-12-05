@@ -20,8 +20,9 @@ turns the guard off for every test after it; one that patches it through the
 :func:`~engine.scenario.province.check_province`,
 :func:`~engine.scenario.start_ages.check_start_ages`,
 :func:`~engine.scenario.lifespan.check_lifespan`,
-:func:`~engine.scenario.locked_in.check_locked_in`, then
-:func:`~engine.scenario.ceiling_bracket.check_ceiling_bracket`. It then
+:func:`~engine.scenario.locked_in.check_locked_in`,
+:func:`~engine.scenario.ceiling_bracket.check_ceiling_bracket`, then
+:func:`~engine.scenario.resp_maximums.check_resp_maximums`. It then
 validates the scenario, with only the chosen policy and no grid, against the
 schema, and checks that policy's own elections and ceiling bracket, because a
 build can take a policy ``prepare_run`` never sees: one passed as ``policy=``,
@@ -60,6 +61,7 @@ from engine.scenario.lifespan import check_lifespan
 from engine.scenario.load import ScenarioError
 from engine.scenario.locked_in import check_locked_in
 from engine.scenario.province import check_province
+from engine.scenario.resp_maximums import check_resp_maximums
 from engine.scenario.schema import PolicySpec, Scenario
 from engine.scenario.start_ages import check_start_ages
 
@@ -98,6 +100,7 @@ def _checked_select(scenario: Scenario, policy: PolicySpec | None) -> PolicySpec
         check_lifespan(expanded, params)
         check_locked_in(expanded, params)
         check_ceiling_bracket(expanded, params)
+        check_resp_maximums(expanded, params)
         only_chosen = scenario.model_copy(
             update={"policies": (chosen,), "grid": MappingProxyType({})}
         )

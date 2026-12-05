@@ -515,9 +515,10 @@ class RespState:
         contributions, grants, income: The three buckets. ``income`` may be negative: growth and
             losses both accrue here, so that ``contributions`` and ``grants`` keep the nominal
             amounts the wind-up acts on.
-        contributions_lifetime, grants_lifetime, grant_room: Totals ever received (for the
-            lifetime ceilings), and unused grant room, in grant dollars — an amount of grant, not
-            of contribution.
+        contributions_lifetime, grants_lifetime, grant_room: Totals ever received
+            (for the lifetime ceilings, opened from the plan's balances,
+            ``docs/limitations.md`` L63), and unused grant room, in grant dollars — an
+            amount of grant, not of contribution.
         grant_received_ytd, contributed_ytd, subscriber_index: Basic grant received so far this
             year (reset in January) — the additional tier is paid over and above the annual
             maximum and is bounded by the lifetime cap instead, so it does not count here;

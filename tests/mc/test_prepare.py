@@ -62,6 +62,7 @@ from engine.scenario import (
     LockedInAgeError,
     PolicySpec,
     ProvinceNotFiledError,
+    RespMaximumError,
     Scenario,
     ScenarioError,
     StartAgeNotAllowedError,
@@ -899,6 +900,36 @@ def test_prepare_run_refuses_a_ceiling_bracket_past_the_last_edge() -> None:
 
     with pytest.raises(CeilingBracketNotAllowedError):
         prepare_run(scenario)
+
+
+def _example_with_grants(grants: float) -> Scenario:
+    values = _values(EXAMPLE)
+    values["household"]["beneficiaries"][0]["resp"]["grants"] = grants
+    return Scenario.model_validate(values)
+
+
+def test_prepare_run_refuses_grants_over_the_lifetime_maximum() -> None:
+    maximum = load_year(2026).resp.number("grant.maximum_lifetime")
+
+    with pytest.raises(RespMaximumError, match=r"resp\.grants"):
+        prepare_run(_example_with_grants(maximum + 0.01))
+
+
+def test_check_scenario_accepts_grants_at_the_lifetime_maximum() -> None:
+    maximum = load_year(2026).resp.number("grant.maximum_lifetime")
+
+    check_scenario(_example_with_grants(maximum), paths=None, load_params=load_year)
+
+
+def test_check_scenario_runs_the_ceiling_bracket_before_the_resp_maximums() -> None:
+    maximum = load_year(2026).resp.number("grant.maximum_lifetime")
+    values = _values(EXAMPLE)
+    values["household"]["beneficiaries"][0]["resp"]["grants"] = maximum + 1
+    _policy(values)["withdrawal"]["taxable_ceiling_bracket"] = EDGES
+    scenario = Scenario.model_validate(values)
+
+    with pytest.raises(CeilingBracketNotAllowedError):
+        check_scenario(scenario, paths=None, load_params=load_year)
 
 
 def test_check_scenario_runs_lifespan_before_the_ceiling_bracket() -> None:

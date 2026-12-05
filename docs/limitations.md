@@ -615,6 +615,25 @@ household the plan leaves the model with the beneficiary: its
 contributions, grants and income buckets are zeroed and the education cost
 is no longer paid. Lives in `engine/core/step.py::resolve_deaths`.
 
+**L63. Opening RESP state.** In reality the lifetime contribution maximum
+counts the contributions made for a beneficiary and the lifetime grant
+maximum the grant paid for them, including any the plan has since paid out,
+and the CESP guide (s.10.6.1.2) caps the grant in one beneficiary's
+assistance payments at the lifetime grant maximum less the grant already
+paid to them in earlier assistance payments. We take the opening
+contributions and grants as those lifetime totals, as though the plan had
+paid nothing out. Where it has, as in a plan whose student is already in
+school, the totals are too low, and the model can put contributions and
+grant past the maximums for a beneficiary it still contributes for, which
+is at most through the end of the year they turn 17 (L33). Direction:
+optimistic, in that case only. A scenario whose opening contributions or
+grants for one beneficiary exceed the published lifetime maximum is refused
+at load, compared in nominal dollars; we model neither an
+over-contribution, which in reality is taxed, nor a family plan holding more
+grant for one beneficiary than they may receive. Lives in
+`engine/core/build.py::_build_beneficiary` and
+`engine/scenario/resp_maximums.py::check_resp_maximums`.
+
 ## Taxable account and returns
 
 **L35. Return model.** Monthly returns are independent lognormal draws

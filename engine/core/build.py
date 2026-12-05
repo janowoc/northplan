@@ -750,9 +750,9 @@ def _build_beneficiary(
             contributions=_broadcast(resp.contributions, n_paths),
             grants=_broadcast(resp.grants, n_paths),
             income=_broadcast(resp.income, n_paths),
-            # What has been put in to date *is* the lifetime figure at the
-            # opening of a run; nothing has been withdrawn yet to make the
-            # two diverge.
+            # The opening contributions and grants are taken as the lifetime
+            # totals, as though the plan had paid nothing out
+            # (docs/limitations.md L63).
             contributions_lifetime=_broadcast(resp.contributions, n_paths),
             grants_lifetime=_broadcast(resp.grants, n_paths),
             grant_room=_broadcast(resp.grant_room_carried, n_paths),

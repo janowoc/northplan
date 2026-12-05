@@ -153,6 +153,21 @@ def test_a_locked_in_refusal_fails_the_test(scenario) -> None:
         build_initial_state(too_young, n_paths=1)
 
 
+def test_a_resp_maximum_refusal_fails_the_test(scenario) -> None:
+    maximum = load_year(scenario.start_year).resp.number("grant.maximum_lifetime")
+    child = scenario.household.beneficiaries[0]
+    over = child.model_copy(
+        update={"resp": child.resp.model_copy(update={"grants": maximum + 1.0})}
+    )
+    refused = scenario.model_copy(
+        update={
+            "household": scenario.household.model_copy(update={"beneficiaries": (over,)}),
+        }
+    )
+    with pytest.raises(pytest.fail.Exception, match="RespMaximumError"):
+        build_initial_state(refused, n_paths=1)
+
+
 def _edge_count(scenario) -> int:
     return len(load_year(scenario.start_year).federal.sequence("brackets.edges_annual"))
 

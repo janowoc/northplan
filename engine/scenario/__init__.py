@@ -21,7 +21,9 @@ jurisdiction has no parameter file. It also refuses a couple in which one
 person's LIRA holds a balance and names a jurisdiction other than the one the
 other person states for a LIRA or a LIF. ``ceiling_bracket`` refuses a
 withdrawal ``taxable_ceiling_bracket`` with no federal bracket edge at that
-index in the parameter year. Building engine state from a scenario lives in
+index in the parameter year. ``resp_maximums`` refuses a beneficiary whose
+opening RESP contributions or grants are above a lifetime maximum of the
+parameter year. Building engine state from a scenario lives in
 ``engine/core/build.py``, not here — this package hands out no NumPy arrays.
 
 Names ending in ``Spec`` are the deliberate exceptions to plain naming: they
@@ -54,6 +56,10 @@ from engine.scenario.locked_in import (
 from engine.scenario.province import (
     ProvinceNotFiledError,
     check_province,
+)
+from engine.scenario.resp_maximums import (
+    RespMaximumError,
+    check_resp_maximums,
 )
 from engine.scenario.schema import (
     CONTRIBUTION_KINDS,
@@ -125,6 +131,7 @@ __all__ = [
     "PolicySpec",
     "ProvinceNotFiledError",
     "Resp",
+    "RespMaximumError",
     "RrifAccount",
     "RrifConversion",
     "RrspAccount",
@@ -142,6 +149,7 @@ __all__ = [
     "check_lifespan",
     "check_locked_in",
     "check_province",
+    "check_resp_maximums",
     "check_start_ages",
     "load_scenario",
     "resolve_policy_path",
