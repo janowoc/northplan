@@ -901,8 +901,9 @@ class Education(_Base):
         months: Length of the programme in months. At least one.
         annual_cost: Real dollars a year while enrolled: all of the student's
             expenses that an RESP assistance payment may pay
-            (``docs/limitations.md`` L31). Spent whether or not the RESP
-            covers it; a shortfall comes from the household.
+            (``docs/limitations.md`` L31). Spent until the second death (L34),
+            whether or not the RESP covers it; a shortfall comes from the
+            household (L40).
     """
 
     start_year: Integer = Field(
@@ -916,8 +917,9 @@ class Education(_Base):
     )
     annual_cost: Money = Field(
         description="Real dollars a year while enrolled: all of the student's expenses that an "
-        "RESP assistance payment may pay. Spent whether or not the RESP covers it; any "
-        "shortfall comes from the household. Do not inflate a future fee.",
+        "RESP assistance payment may pay. Spent until the second death, whether or not the "
+        "RESP covers it; any shortfall comes from the household. Do not inflate a future "
+        "fee.",
     )
 
 
@@ -1059,7 +1061,8 @@ class Spending(_Base):
             beginning at or before the scenario's start year so that no year of
             the run is left without a spending level.
         survivor_share: Fraction of household spending the survivor continues
-            from the month after the first death. Strictly above zero — a
+            from the month of the first death, the first month the deceased is
+            not alive (``docs/limitations.md`` L40). Strictly above zero — a
             survivor who spends nothing is not a plan, it is a modelling
             mistake — and at most one.
     """
@@ -1070,8 +1073,8 @@ class Spending(_Base):
     )
     survivor_share: Annotated[float, Field(gt=0.0, le=1.0, allow_inf_nan=False), _NUMBER_ONLY] = (
         Field(
-            description="Fraction of household spending the survivor keeps from the month after "
-            "the first death. Above 0 and at most 1.",
+            description="Fraction of household spending the survivor keeps from the month of the "
+            "first death. Above 0 and at most 1.",
         )
     )
 

@@ -126,7 +126,7 @@ spending:
   # Bands run until the next one begins; the last runs to the second death.
   schedule:
     - {from_year: 2026, annual: 72000}
-  survivor_share: 0.7      # of household spending, from the month after the first death
+  survivor_share: 0.7      # of household spending, from the month of the first death
 
 assumptions:
   inflation: 0.02           # constant for the run; returns below are real

@@ -550,39 +550,44 @@ payment.
 
 *Order.* In reality the subscriber, while the student qualifies for assistance
 payments, chooses, within the guide's limits, how much to withdraw from
-contributions, tax-free and without repaying grant, and how much to take as an
-assistance payment. Contributions may also be withdrawn beyond the cost at any
-time while the student is enrolled. We draw contributions only once grant and
-income are exhausted, and never more than the scheduled monthly cost in all:
-contributions the cost does not use stay in the plan to the wind-up (L32), or
-leave the model with it at a second death (L34). Direction: for the same
-payments, optimistic where the household would withdraw contributions sooner,
-since drawing grant and income first leaves no more of either for the wind-up
-to repay or tax; the student's tax is L30. For contributions left in the plan,
-against withdrawing them sooner, either way: they keep growing sheltered, and
-that growth is drawn tax-free for a later cost (L30), taxed at the wind-up
-(L32), or leaves the model with the plan at a second death (L34), where
-contributions withdrawn earlier would have been cash in the estate.
+contributions, tax-free and without repaying grant (Canada Education Savings
+Regulations s.11(1)), and how much to take as an assistance payment.
+Contributions may also be withdrawn beyond the cost, likewise without repaying
+grant, at any time while the student qualifies for assistance payments. We
+draw contributions only once grant and income are exhausted, and never more
+than the scheduled monthly cost in all: contributions the cost does not use
+stay in the plan to the wind-up (L32), or leave the model with it at a second
+death (L34). Direction: for the same payments, optimistic where the household
+would withdraw contributions sooner, since drawing grant and income first
+leaves no more of either for the wind-up to repay or tax; the student's tax is
+L30. For contributions left in the plan, against withdrawing them sooner,
+either way: they keep growing sheltered, and that growth is drawn tax-free for
+a later cost (L30), taxed at the wind-up (L32), or leaves the model with the
+plan at a second death (L34), where contributions withdrawn earlier would have
+been cash in the estate.
 
-*Size.* In reality an assistance payment may pay any of the student's
-expenses that the CESP guide allows (s.10.4), within the caps *Cap* below
-describes, and may be paid for up to six months after enrolment ends if it
-would have been allowed had it been paid just before enrolment ended (s.10.5;
-Income Tax Act s.146.1(2.21)). We take the education cost a scenario states as
-all of those expenses: the plan pays at most the scheduled monthly cost, and
-no assistance payment after the education window. Direction, for the size of the
-assistance payments alone and apart from the caps (*Cap*): conservative to the
-extent that a later payment may draw grant or income that the wind-up instead
-repays or taxes, or that leaves the model with the plan at a second death (L34),
-to pay part of a month's cost that the plan left unpaid or paid from
-contributions (*Order*); either way through the growth or loss that the timing
-of a later payment for such a cost changes; and none otherwise. The student's
-tax is L30. A cost stated below the student's expenses, with the rest of them
-stated as spending, can leave more of the plan for the wind-up (L32) or a second
-death (L34): conservative where a larger payment would have replaced a grant
-repayment, accumulated income taxed at the wind-up, or grant or income that
-leaves the model with the plan at a second death, and either way otherwise,
-since drawing more sooner gives up sheltered growth.
+*Size.* In reality an assistance payment may pay any of the student's expenses
+that the CESP guide allows (s.10.4), within the caps *Cap* below describes,
+and, where the plan allows it, may be paid for up to six months after
+enrolment ends if it would have been allowed had it been paid just before
+enrolment ended (s.10.5; Income Tax Act s.146.1(2.21)). We take the education
+cost a scenario states as all of those expenses: the plan pays at most the
+scheduled monthly cost, and no assistance payment after the education window.
+Direction, for the size of the assistance payments alone and apart from the
+caps (*Cap*): conservative to the extent that a later payment may draw grant
+or income that the wind-up instead repays or taxes, or that leaves the model
+with the plan at a second death (L34), to pay part of a month's cost that the
+plan left unpaid or paid from contributions (*Order*); either way through the
+growth or loss that the timing of a later payment for such a cost changes; and
+none otherwise. The student's tax is L30. A cost stated below the student's
+expenses, with the rest of them stated as spending, can leave more of the plan
+for the wind-up (L32) or a second death (L34): conservative where a larger
+payment would have replaced a grant repayment, accumulated income taxed at the
+wind-up, or grant or income that leaves the model with the plan at a second
+death, and either way otherwise, since drawing more sooner gives up sheltered
+growth. The expenses stated as spending are also scaled by the survivor share
+after a first death (L40), count toward spending achieved, and can change what
+L43 forgives on a depleted path.
 
 *Cap.* Not modelled: the caps on assistance payments in the Income Tax Act,
 s.146.1(2)(g.1). A full-time student not enrolled throughout thirteen
@@ -713,7 +718,12 @@ share, bonuses, leave, unemployment. Lives in `engine/benefits/employment.py`.
 **L40. Spending.** A real step schedule for the household, reduced by a
 survivor share from the month the first death takes effect (the first month
 the deceased is not alive), plus education cost per beneficiary. No other
-age-related change. Lives in `engine/core/step.py`.
+age-related change. In reality the student may meet from their own earnings,
+loans or bursaries the part of their education cost that the RESP does not
+pay; we charge all of it to household cash until the second death (L34).
+Direction: conservative, or none where the household would pay it anyway and
+for any part of it that L43 forgives on a depleted path. Lives in
+`engine/core/step.py`.
 
 **L41. First death.** Every RRSP, RRIF and LIRA rolls to the survivor's account
 of the same kind, tax-deferred; a LIRA stays locked in. A LIF does not:

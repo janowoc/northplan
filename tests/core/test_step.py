@@ -3114,6 +3114,10 @@ class TestFirstDeathOnTheCouple:
             np.testing.assert_allclose(getattr(april_b_close, field), expected, rtol=1e-6)
 
         # Spending: the full level in March, scaled by the survivor share from April.
+        assert 0.0 < float(state.spending_survivor_share) < 1.0
+        assert np.all(state.spending_monthly > 0.0)
+        # One spending band, so the opening level holds in every year.
+        assert len(state.spending_schedule) == 1
         np.testing.assert_allclose(march.context.spending, state.spending_monthly)
         np.testing.assert_allclose(
             april.context.spending, state.spending_monthly * state.spending_survivor_share
@@ -4204,6 +4208,126 @@ class TestFinishedPathIsInert:
         assert not control_record.finished[0]  # guard: this path is still alive
         assert np.all(control_record.contributions[0].tfsa > 0.0)
         assert np.all(control_record.withdrawals[0].rrif > 0.0)
+
+
+class TestEducationCostIsNotSpending:
+    """The education cost is not scaled by the survivor share and is not spending achieved.
+
+    ``docs/limitations.md`` L31 (*Size*) relies on both. Only the couple scenario has two
+    persons and a survivor share below one, so a synthetic beneficiary, enrolled from month
+    index 92 to 139, is attached to its opening state.
+    """
+
+    WINDOW_START = 92
+    WINDOW_MONTHS = 48
+    MONTHLY_COST = 1_000.0
+    #: Inside the window, and neither its first month nor its last.
+    DEATH_MONTH_INDEX = 100
+
+    def _setup(self, couple_scenario, couple_market, couple_mortality, death_of_person_0):
+        n_paths = 2
+        draws = build_draws(
+            couple_scenario, couple_market, n_paths=n_paths, mortality=couple_mortality
+        )
+        state = build_initial_state(couple_scenario, n_paths=n_paths)
+        state = draw_deaths(state, draws, couple_mortality)
+        late = np.full(n_paths, draws.n_months - 2, dtype=np.int64)
+        first = late.copy()
+        if death_of_person_0 is not None:
+            first[:] = death_of_person_0
+        state = updated(
+            state,
+            persons=(
+                updated(state.persons[0], death_month_index=first),
+                updated(state.persons[1], death_month_index=late),
+            ),
+        )
+        resp_state = RespState(
+            contributions=np.zeros(n_paths),
+            grants=np.zeros(n_paths),
+            income=np.zeros(n_paths),
+            contributions_lifetime=np.zeros(n_paths),
+            grants_lifetime=np.zeros(n_paths),
+            grant_room=np.zeros(n_paths),
+            grant_received_ytd=np.zeros(n_paths),
+            contributed_ytd=np.zeros(n_paths),
+            subscriber_index=0,
+            education_start_month_index=self.WINDOW_START,
+            education_months=self.WINDOW_MONTHS,
+            education_monthly_cost=self.MONTHLY_COST,
+            wound_up=np.zeros(n_paths, dtype=bool),
+        )
+        return draws, _swap_beneficiary(state, resp_state)
+
+    def test_education_cost_is_not_scaled_by_the_survivor_share(
+        self,
+        couple_scenario,
+        couple_market,
+        couple_mortality,
+        couple_real_params,
+        couple_withdrawal_order,
+    ):
+        draws, state = self._setup(
+            couple_scenario, couple_market, couple_mortality, self.DEATH_MONTH_INDEX
+        )
+        month = self.DEATH_MONTH_INDEX
+        last = self.WINDOW_START + self.WINDOW_MONTHS - 1
+        # Guards: the window holds the month before the death and the month of it.
+        assert month - 1 >= self.WINDOW_START
+        assert month <= last
+        assert 0.0 < float(state.spending_survivor_share) < 1.0
+        assert np.all(state.spending_monthly > 0.0)
+        # One spending band, so the opening level holds in every year.
+        assert len(state.spending_schedule) == 1
+        assert state.beneficiaries[0].resp.education_monthly_cost > 0.0
+
+        recorder = RecordingPolicy(DoNothingPolicy(state.elections, couple_withdrawal_order))
+        result = run(state, recorder, draws, couple_market, couple_real_params, trace_path=0)
+        before, at = result.trace[month - 1], result.trace[month]
+
+        assert before.alive[0][0] and before.alive[1][0]
+        assert not at.alive[0][0] and at.alive[1][0]
+        assert not at.finished[0]
+
+        np.testing.assert_allclose(before.context.spending, state.spending_monthly)
+        np.testing.assert_allclose(
+            at.context.spending, state.spending_monthly * state.spending_survivor_share
+        )
+        np.testing.assert_allclose(before.context.education_costs[0], self.MONTHLY_COST)
+        np.testing.assert_allclose(at.context.education_costs[0], self.MONTHLY_COST)
+
+    def test_education_cost_is_left_out_of_spending_achieved(
+        self,
+        couple_scenario,
+        couple_market,
+        couple_mortality,
+        couple_real_params,
+        couple_withdrawal_order,
+    ):
+        draws, state = self._setup(couple_scenario, couple_market, couple_mortality, None)
+        # The window (months 92 to 139, September 2033 to August 2037 from a January 2026
+        # start) holds every month of 2034, 2035 and 2036; take 2034.
+        year = 2034
+        first_month = (year - couple_scenario.start_year) * 12
+        assert first_month >= self.WINDOW_START
+        assert first_month + 12 <= self.WINDOW_START + self.WINDOW_MONTHS
+
+        recorder = RecordingPolicy(DoNothingPolicy(state.elections, couple_withdrawal_order))
+        result = run(state, recorder, draws, couple_market, couple_real_params, trace_path=0)
+        months = result.trace[first_month : first_month + 12]
+        assert len(months) == 12
+
+        row = int(np.flatnonzero(result.years == year)[0])
+        # ``result.spending_achieved`` for the year is the ``spending_achieved_ytd`` of the
+        # year's December close: January resets it, so it holds exactly these twelve
+        # months, less what phase 9 cut on a depleted path (none here, guarded below).
+        achieved = result.spending_achieved[row, 0]
+        assert not result.depleted[row, 0]
+        assert not any(record.depleted[0] for record in months)
+        education = sum(float(record.context.education_costs[0][0]) for record in months)
+        assert education > 0.0
+        spending = sum(float(record.context.spending[0]) for record in months)
+        assert achieved == pytest.approx(spending)
 
 
 class TestAliveInvariantAndEstateNan:
