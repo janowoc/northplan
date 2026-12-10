@@ -106,32 +106,70 @@ run keeps every version and leaves no cut-off in the file:
 ## Releasing
 
 The version is written once, as `version` in `pyproject.toml`. A release is
-a commit and then a tag:
+a commit and a tag on it, pushed together:
 
 1. Set that version, run `uv lock`, and commit `pyproject.toml` and `uv.lock`
-   as `chore(release): X.Y.Z`. The lock changes only northplan's own entry.
-2. Push it to main, and wait until the run for that push has passed, its
-   deploy of the page included (`gh run watch --exit-status` follows it).
-3. Then, with no other run of main or of a `v*` tag in progress or queued,
-   tag that commit with an annotated tag and push the tag. Until the tag's run
-   has finished, push nothing else to main or as a `v*` tag, and re-run no run.
-   A run fetches every tag when its pages-build job checks out, so a tag that
-   exists then could be served by the root before its own run had tested it:
+   on main as `chore(release): X.Y.Z`. The lock changes only northplan's own
+   entry.
+2. With no run of main or of a `v*` tag in progress or queued, tag that commit
+   with an annotated tag, and push the commit and the tag in one atomic push.
+   Until both runs that the push starts have finished, push nothing else to
+   main or as a `v*` tag, and re-run no run:
 
        git tag -a vX.Y.Z -m "northplan X.Y.Z"
-       git push origin vX.Y.Z
+       git for-each-ref --points-at HEAD --format='%(objecttype) %(refname:strip=2)' refs/tags
+       git push --atomic origin main vX.Y.Z
+
+   The second command must print one line, `tag vX.Y.Z`, with X.Y.Z the
+   version in `pyproject.toml`: an annotated tag of that name on this commit.
+   If it prints anything else, or nothing, do not push. If it lists the tag of
+   an earlier release, this commit is not the release commit: go back to step
+   1 (step 3 of a backport). Otherwise delete each tag it lists, and any
+   `vX.Y.Z` left on another commit, with `git tag -d`, then tag again and
+   repeat the check. The push must name that tag.
+
+   These list the commit's runs, which can take a few seconds to appear, and
+   follow each by its id; `--commit` needs the full SHA:
+
+       gh run list --workflow docker-image.yml --commit "$(git rev-parse HEAD)"
+       gh run watch --exit-status <run-id>
+
+   The push starts a run of main and a run of the tag, both of that commit.
+   Once a run's tests pass, its pages-build job builds the root from the new
+   tag and `main/` from the commit, and its pages-deploy job deploys that
+   build. Both runs build the same trees, so the page serves the release
+   whichever run deploys first. Push the tag with the commit, not after main's
+   run: that run would deploy the commit with the root built from the previous
+   release, and a later deploy of the same commit can pass and leave the page
+   as it was, as the tag's run of v0.3.0 did.
+
+   A run's pages-build job builds the root from the tags that exist when it
+   checks out. Each of the two runs starts its pages-build job only after its
+   own tests of the commit have passed; another run in progress could serve the
+   new tag at the root before any run had tested it.
 
    The test job refuses a tag that is not `v` followed by the version in
-   `pyproject.toml`. The run publishes the image as `X.Y.Z`, and as `X.Y` and
-   `latest` by the rule below, and deploys the page. The `github-pages`
-   environment allows deployments from `v*` tags as well as from main.
-4. Check that the image and the page both report the new version. The status
-   block of https://janowoc.github.io/northplan/ reads `northplan X.Y.Z`, and
-   this prints `X.Y.Z`:
+   `pyproject.toml`. The tag's run publishes the image as `X.Y.Z`, and as
+   `X.Y` and `latest` by the rule below. The `github-pages` environment allows
+   deployments from `v*` tags as well as from main.
+3. Once both runs have passed, check that the image and the page both report
+   the new version; if either run failed, see the paragraphs after these
+   steps. The status block of https://janowoc.github.io/northplan/ reads
+   `northplan X.Y.Z`, and this prints `X.Y.Z`:
 
        docker run --rm --pull always ghcr.io/janowoc/northplan:latest python -c "import importlib.metadata as m; print(m.version('northplan'))"
 
-5. Create the release page on GitHub from the tag.
+   Pages serves the page's files with `cache-control: max-age=600`, so a check
+   can see the previous files for up to ten minutes after a deploy. If the
+   status block still reads the previous version ten minutes after both runs
+   have passed, push a commit to main, an empty one if nothing else is ready.
+   Its run deploys a commit that no run has deployed, with the root built from
+   the highest annotated `vN.N.N` tag:
+
+       git commit --allow-empty -m "ci(pages): redeploy so the root serves vX.Y.Z"
+       git push origin main
+
+4. Create the release page on GitHub from the tag.
 
 The page's root and the image's `latest` both follow the highest annotated
 `vN.N.N` tag, its three numbers compared as integers, so v0.10.0 is higher
@@ -140,41 +178,63 @@ than v0.9.1. The image's `X.Y` follows the highest annotated tag of the form
 from that tag, and a tag's image job asks it whether the tag gets `X.Y` and
 `latest`. `main/` serves the head of main. The rule ignores a lightweight tag
 and every other `v*` name; the image publishes a lightweight `vN.N.N` tag as
-`X.Y.Z` only, so tags must be annotated, as step 3 shows. The pages-build job
+`X.Y.Z` only, so tags must be annotated, as step 2 shows. The pages-build job
 fails, and does not fall back to another tag, when the highest tag's
 `pyproject.toml` version is not the tag's, or when its tree has no
 `browser/build.py`; nothing is then deployed.
 
-If a tag's test job fails, nothing was published or deployed from it. Delete
-the tag before anything else is pushed to main or as a `v*` tag, and before any
-run is re-run: if it is the highest annotated `vN.N.N` tag, the next run's
-pages-build would otherwise build the root from it, or fail on it. Delete it
-with:
+If a tag's test job fails, wait until every run its push started has finished:
+a release push starts a run of main as well, and a backport's starts only the
+tag's run. Then delete the tag when its tag check failed, or when its tests
+failed and no run of main passed them on the tagged commit, as when the commit
+is broken or the tag is a backport's: nothing was then published or deployed
+from it. Delete it before anything else is pushed to main or as a
+`v*` tag, and before any run is re-run: if it is the highest annotated
+`vN.N.N` tag, the next run's pages-build would otherwise build the root from
+it, or fail on it. Delete it with:
 
     git push origin --delete refs/tags/vX.Y.Z
     git tag -d vX.Y.Z
 
-Do not re-run the deleted tag's run; to release, tag again as in step 3 (step 4
-of a backport).
+Do not re-run the deleted tag's run. To release, make a new commit: the fix if
+the tagged commit was broken, a commit that sets the version as in step 1 if
+its version was wrong, and otherwise an empty one (`git commit --allow-empty`).
+A new commit is needed because main's run may already have deployed the tagged
+commit, and a second deploy of it can leave the page as it was. Tag it and push
+the two as in step 2. It must reach main only in that push, for the reason step
+2 gives, so a fix is committed on a local main rather than merged through a
+pull request. For a backport, tag again as in its step 4; if its commit was
+broken or its version wrong, tag the fix or a commit that sets the version,
+committed and pushed to the branch as in its step 3.
 
-If the test job passed and the image, pages-build or pages-deploy job failed,
-do not delete the tag: another job may already have published or deployed from
-it. Re-run the failed jobs, under the rule below:
+If the tag check passed but the tests failed, and a run of main passed them on
+the same commit, do not delete the tag: that run may already have deployed the
+root from it. Re-run the tag run's failed jobs, under the rule below.
+
+If a tag's test job passed and the image, pages-build or pages-deploy job
+failed, do not delete the tag: another job may already have published or
+deployed from it. Re-run the failed jobs, under the rule below:
 
     gh run rerun <run-id> --failed
 
 A re-run that reaches pages-deploy, whether of pages-deploy alone, of
-pages-build too, or of every job, deploys that run's build over the page. A
-re-run of pages-deploy alone does not rebuild: it deploys the build that the
-run's pages-build uploaded, with the root chosen from the tags that existed
-when pages-build checked out. A re-run of a main run's image job publishes that
-run's commit as the `main` image. So re-run only the latest run of main or of a
-`v*` tag, and only while no other run of main or of a `v*` tag is in progress
-or queued. A failure in an older run is left to the next push to main: once
-that push's run passes, it has deployed the page and published the `main`
-image. If an older run of main published no image, its commit gets no
-`sha-<short>` image. `gh run list --workflow docker-image.yml` lists the runs,
-and `gh run view <run-id>` shows which of a run's jobs passed.
+pages-build too, or of every job, deploys that run's build over the page,
+except that a deploy of a commit that a run has already deployed can pass and
+leave the page as it was: the tag's run of v0.3.0 did so for the commit that
+main's run had deployed. A re-run keeps its run's commit, so a re-run of the
+run that deployed the commit the page now serves is expected to leave the page
+as it is. A re-run of pages-deploy alone does not rebuild: it deploys the
+build that the run's pages-build uploaded, with the root chosen from the tags
+that existed when pages-build checked out. A re-run of a main run's image job
+publishes that run's commit as the `main` image. So re-run only the latest run
+of main or of a `v*` tag, and only while no other run of main or of a `v*` tag
+is in progress or queued. The two runs that one release push starts (step 2)
+build the same trees, and either counts as the latest until another run of
+main or of a `v*` tag starts. A failure in an older run is left to the next
+push to main: once that push's run passes, it has deployed the page and
+published the `main` image. If an older run of main published no image, its
+commit gets no `sha-<short>` image. `gh run list --workflow docker-image.yml`
+lists the runs, and `gh run view <run-id>` shows which of a run's jobs passed.
 
 The one exception is an older tag run, of a version after 0.2.0, whose image
 job failed: no later run publishes its `X.Y.Z`. While no other run of main or
@@ -204,7 +264,7 @@ checks out, and pushes them when its build ends. Two tag runs that overlap can
 therefore leave the image's `X.Y` or `latest` on the lower tag: for example,
 when a lower tag's image job checks out before a higher tag exists and pushes
 after the higher tag's run. Create and push one tag at a time, each after the
-previous tag's run has finished, and check after each release (step 4, or
+previous tag's run has finished, and check after each release (step 3, or
 step 5 of a backport).
 
 v0.1.0 and v0.2.0 predate this rule. Their own workflow, which a run of either
@@ -230,11 +290,23 @@ and to `v*` tags.
        git push -u origin release/X.Y
 
 3. On the branch, cherry-pick the fix with `git cherry-pick -x <commit>`. Then
-   set the version, run `uv lock`, commit as in step 1 above, and push the
-   branch. Main is not touched.
-4. Tag that commit and push the tag, as in step 3 above, under the same
-   conditions. Its run tests the branch's tree, publishes the image as `X.Y.Z`
-   and `X.Y` but not `latest`, and deploys the page with the root unchanged.
+   set the version, run `uv lock`, commit as in step 1 of Releasing above but
+   on the branch, and push the branch. Main is not touched.
+4. With no run of main or of a `v*` tag in progress or queued, tag that commit
+   with an annotated tag and push the tag alone: no run of main deploys a
+   backport's commit, so its tag's run is the first to deploy it. Until that
+   run has finished, push nothing else to main or as a `v*` tag, and re-run no
+   run:
+
+       git tag -a vX.Y.Z -m "northplan X.Y.Z"
+       git for-each-ref --points-at HEAD --format='%(objecttype) %(refname:strip=2)' refs/tags
+       git push origin vX.Y.Z
+
+   The second command must print one line, `tag vX.Y.Z`, as in step 2 of
+   Releasing.
+
+   Its run tests the branch's tree, publishes the image as `X.Y.Z` and `X.Y`
+   but not `latest`, and deploys the page with the root unchanged.
 5. Check that the image's `latest` and the page's root still report the newer
    version, and that the image's `X.Y` reports the backport. The status block
    of https://janowoc.github.io/northplan/ still reads the newer version, and
